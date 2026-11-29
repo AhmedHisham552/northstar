@@ -219,14 +219,26 @@ test('options: with Jira, pull lists the steps, tracked keys and open goals, and
 
 test('up, down and top move sub-tasks within their goal and goals within their list', () => {
   let s = build([{ kind: 'add', texts: ['A', 'B', 'C'], label: 'qoyod' }, { kind: 'sub', goal: 1, texts: ['x', 'y', 'z'] }], AT)
-  s = build([{ kind: 'order', goal: 1, sub: 3, dir: 'top' }, { kind: 'order', goal: 1, sub: 1, dir: 'down' }], AT, s)
-  expect(s.goals[0]!.subs.map(x => x.text)).toEqual(['z', 'y', 'x'])
+  s = build([{ kind: 'order', goal: 1, sub: 3, dir: 'top' }, { kind: 'order', goal: 1, sub: 2, dir: 'down' }], AT, s)
+  expect(s.goals[0]!.subs.map(x => `${x.id} ${x.text}`)).toEqual(['1 z', '2 y', '3 x']) // numbers follow the order
+  s = build([{ kind: 'start', goal: 1, sub: 3 }, { kind: 'order', goal: 1, sub: 3, dir: 'top' }], AT, s)
+  expect(Object.keys(s.active ?? {})).toEqual(['1.1']) // the spinner moves with it
+  expect(s.goals[0]!.subs.map(x => `${x.id} ${x.text}`)).toEqual(['1 x', '2 z', '3 y'])
+  s = build([{ kind: 'order', goal: 1, sub: 1, dir: 'down' }, { kind: 'order', goal: 1, sub: 2, dir: 'down' }], AT, s)
   s = build([{ kind: 'order', goal: 3, dir: 'up' }], AT, s)
   expect(s.goals.map(g => g.text)).toEqual(['A', 'C', 'B'])
   // among: the pane's list, so a move skips the Now goal shown elsewhere
   s = build([{ kind: 'order', goal: 2, dir: 'up', among: [3, 2] }], AT, s)
   expect(s.goals.map(g => g.text)).toEqual(['A', 'B', 'C'])
-  expect(err(s, { kind: 'order', goal: 1, sub: 3, dir: 'up' })).toBe("1.3 can't move up")
+  expect(err(s, { kind: 'order', goal: 1, sub: 1, dir: 'up' })).toBe("1.1 can't move up")
+  // the log replays new numbers: a waiting x moved to the top shows as 1.1
+  let r = applyOp(emptyState(), { kind: 'add', texts: ['A'], label: null }, AT) as { state: State; events: Event[] }
+  const log: Event[] = [...r.events]
+  for (const op of [{ kind: 'sub', goal: 1, texts: ['x', 'y'] }, { kind: 'wait', goal: 1, sub: 2, on: 'product' }, { kind: 'order', goal: 1, sub: 2, dir: 'top' }] as Op[]) {
+    r = applyOp(r.state, op, AT) as { state: State; events: Event[] }
+    log.push(...r.events)
+  }
+  expect(summarize(log, new Date(2026, 10, 1), new Date(2026, 11, 1), 'Nov', false)).toContain('• 1.1 y')
   expect(parse('top 31.2')).toEqual({ kind: 'op', op: { kind: 'order', goal: 31, sub: 2, dir: 'top' } })
   expect(parse('down 17')).toEqual({ kind: 'op', op: { kind: 'order', goal: 17, dir: 'down' } })
 })

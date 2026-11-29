@@ -73,6 +73,11 @@ function replay(events: Event[]) {
       case 'goal.wait': g.wait = { on: e.note ?? '', since: e.at }; break
       case 'goal.unwait': g.wait = undefined; break
       case 'sub.remove': g.subs.delete(e.sub!); break
+      case 'sub.renumber': {
+        const to = new Map((e.note ?? '').split(',').map(p => p.split(':').map(Number) as [number, number]))
+        g.subs = new Map([...g.subs].map(([k, v]) => [to.get(k) ?? k, v] as [number, typeof v]).sort((a, b) => a[0] - b[0]))
+        break
+      }
       case 'sub.rename': { const s = g.subs.get(e.sub!); if (s) s.text = e.text; break }
     }
   }

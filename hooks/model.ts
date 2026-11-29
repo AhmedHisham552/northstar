@@ -299,6 +299,17 @@ export function applyOp(input: State, op: Op, at: string): Result {
   const g = s.goals.find(x => x.id === op.goal)
   if (!g) return { error: `no goal #${op.goal}` }
 
+  // A sub-task's number is its place under the goal; the log keeps old:new so history replays.
+  const renumber = (g: Goal) => {
+    const moved = g.subs.map((x, i) => [x.id, i + 1] as const).filter(([a, b]) => a !== b)
+    if (!moved.length) return
+    const active = { ...s.active }
+    for (const [a] of moved) for (const k of Object.keys(active)) if (k === `${g.id}.${a}`) delete s.active![k]
+    for (const [a, b] of moved) if (active[`${g.id}.${a}`]) s.active = { ...s.active, [`${g.id}.${b}`]: active[`${g.id}.${a}`]! }
+    for (const [i, x] of g.subs.entries()) x.id = i + 1
+    g.nextSub = g.subs.length + 1
+    log(g, 'sub.renumber', { note: moved.map(([a, b]) => `${a}:${b}`).join(',') })
+  }
   const done = (ref: string, text: string) => todayOf(s, at).items.push({ ref, text, label: g.label })
   const undone = (ref: string) => {
     if (s.today) s.today.items = s.today.items.filter(i => i.ref !== ref)
@@ -418,6 +429,7 @@ export function applyOp(input: State, op: Op, at: string): Result {
       if (at_ < 0 || !to || to === me) return { error: `${name} can't move ${op.dir === 'top' ? 'higher' : op.dir}` }
       list.splice(list.indexOf(me), 1)
       list.splice(list.indexOf(to) + (op.dir === 'down' ? 1 : 0), 0, me)
+      if (op.sub !== undefined) renumber(g)
       return { state: s, events }
     }
     case 'tag': {
