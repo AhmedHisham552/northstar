@@ -12,6 +12,7 @@ export type Event = {
   to?: number
   note?: string
   open?: string[]
+  key?: string
 }
 export type Op =
   | { kind: 'add'; texts: string[]; label: string | null; details?: (string | undefined)[] }
@@ -31,7 +32,7 @@ export type Op =
   | { kind: 'dismiss'; card?: Card }
   | { kind: 'wait'; goal: number; sub?: number; on: string }
   | { kind: 'unwait'; goal: number; sub?: number }
-  | { kind: 'pull'; source: string; label: string | null; items: { key: string; text: string; goal: number | null }[] }
+  | { kind: 'pull'; source: string; label: string | null; items: { key: string; text: string; goal: number | null; link?: boolean }[] }
   | { kind: 'pick'; key: string }
   | { kind: 'mark'; what: 'nudged' | 'pulled' }
   | { kind: 'start'; goal: number; sub?: number }
@@ -136,7 +137,7 @@ export function applyOp(input: State, op: Op, at: string): Result {
   }
   const events: Event[] = []
   const log = (g: Goal, type: string, extra: Partial<Event> = {}) =>
-    events.push({ at, type, goal: g.id, label: g.label, text: g.text, ...extra })
+    events.push({ at, type, goal: g.id, label: g.label, text: g.text, ...(g.key ? { key: g.key } : {}), ...extra })
 
   if (op.kind === 'add') {
     for (const [i, text] of op.texts.entries()) {
@@ -195,7 +196,11 @@ export function applyOp(input: State, op: Op, at: string): Result {
   // Claude's pull: tasks from the tracker for a card; keys already tracked are left out.
   if (op.kind === 'pull') {
     const known = trackedKeys(s)
-    const items = op.items.filter(i => !known.has(i.key.toUpperCase())).map(i => ({ ...i, goal: i.goal !== null && s.goals.some(g => g.id === i.goal && !g.doneAt) ? i.goal : null }))
+    const open = (id: number | null) => s.goals.find(g => g.id === id && !g.doneAt)
+    // A link only fits an open goal with no key yet; a task whose goal is gone becomes a new goal.
+    const items = op.items
+      .filter(i => !known.has(i.key.toUpperCase()) && (!i.link || (open(i.goal) && !open(i.goal)!.key)))
+      .map(i => ({ ...i, goal: open(i.goal) ? i.goal : null }))
     if (!items.length) return { error: `nothing new from ${op.source}: every task is already in your goals` }
     s.pull = { source: op.source, label: op.label, items }
     return { state: s, events }
@@ -220,7 +225,11 @@ export function applyOp(input: State, op: Op, at: string): Result {
     if (op.kind === 'dismiss') return { state: s, events }
     for (const i of p.items.filter(x => !x.skip)) {
       const g = i.goal === null ? undefined : s.goals.find(x => x.id === i.goal && !x.doneAt)
-      if (g) {
+      if (g && i.link) {
+        g.key = i.key
+        g.touchedAt = at
+        log(g, 'goal.link')
+      } else if (g) {
         const sub = { id: g.nextSub++, text: i.text, done: false, key: i.key }
         g.subs.push(sub)
         g.touchedAt = at

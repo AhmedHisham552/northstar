@@ -93,14 +93,15 @@ function pullHow(o: Opts, s: State): string {
   const src = SOURCES[o.taskSource]
   const which = o.taskQuery.trim() || src.which
   const known = [...trackedKeys(s)]
-  const open = s.goals.filter(g => !g.doneAt).map(g => `  #${g.id} ${g.text}${g.subs.length ? ` (${g.subs.map(x => x.text).join('; ')})` : ''}`)
+  const open = s.goals.filter(g => !g.doneAt).map(g => `  #${g.id}${g.key ? ` [${g.key}]` : ''} ${g.text}${g.subs.length ? ` (${g.subs.map(x => x.text).join('; ')})` : ''}`)
   return [
     `Pull my assigned tasks from ${src.name}.`,
     `1. Fetch ${which}, using ${src.how}. If that connection is unavailable or needs sign-in, tell me so and stop; change nothing.`,
-    `2. Leave out tasks already tracked: ${known.length ? known.join(', ') : 'none yet'}. Leave out containers too (epics, initiatives, milestones): they hold the work, they are not the work.`,
+    `2. Leave out tasks already tracked: ${known.length ? known.join(', ') : 'none yet'}. Containers (epics, initiatives, milestones) hold the work; they are not tasks themselves.`,
     '3. Match each remaining task to one of my open goals when it clearly belongs there (its parent epic or initiative is a good hint), else mark it new:',
     ...(open.length ? open : ['  (no open goals)']),
-    `4. Call update_goals once with: "pull ${src.name}: KEY Short title => <goal number or new>; KEY Short title => new" (titles under 60 characters, no semicolons in them). It shows a card in the pane for me to pick from; tell me in one line how many tasks it found.`,
+    `   For each goal above with no key yet, look for the open epic or initiative it clearly belongs to (the closest parent; an epic over its initiative) and link it. Leave every other container out.`,
+    `4. Call update_goals once with: "pull ${src.name}: KEY Short title => <goal number or new>; KEY Short title => new; PARENTKEY Short title => link <goal number>" (titles under 60 characters, no semicolons in them). It shows a card in the pane for me to pick from; tell me in one line how many tasks it found.`,
     'Never create, edit or move anything in the tracker.',
   ].join('\n')
 }

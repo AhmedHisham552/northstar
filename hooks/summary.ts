@@ -59,7 +59,7 @@ function replay(events: Event[]) {
     }
     if (!g) continue
     g.lastAt = e.at
-    if (e.type.startsWith('goal.')) g.text = e.text
+    if (e.type.startsWith('goal.')) g.text = e.key ? `${e.text} (${e.key})` : e.text
     g.label = e.label
     switch (e.type) {
       case 'goal.progress': g.manual = e.to ?? g.manual; break

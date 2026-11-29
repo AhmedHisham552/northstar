@@ -18,7 +18,8 @@ export type Goal = {
   key?: string
 }
 // Tasks Claude fetched from the user's tracker, waiting on the pane's card; goal null = a new goal.
-export type PullItem = { key: string; text: string; goal: number | null; skip?: boolean }
+// link: an epic or initiative the goal belongs to; Add sets it as the goal's key instead of adding work.
+export type PullItem = { key: string; text: string; goal: number | null; skip?: boolean; link?: boolean }
 export type Pull = { source: string; label: string | null; items: PullItem[] }
 // names: label key → the label as first typed, for display ('getpaid' → 'GetPaid').
 // active: work in progress, key '3' (goal) or '3.2' (sub-task) → when it started.

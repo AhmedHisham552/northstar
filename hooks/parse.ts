@@ -118,16 +118,16 @@ export function parse(args: string): Cmd {
     case 'pick':
       return words.length === 2 ? op({ kind: 'pick', key: a }) : HELP
     case 'pull': {
-      // Bare `pull` asks how; Claude answers `pull Jira: QYDDEV-1 Title => 32; QYDDEV-2 Title => new`.
+      // Bare `pull` asks how; Claude answers `pull Jira: QYDDEV-1 Title => 32; QYDDEV-2 Title => new; QYDDEV-3 Epic => link 32`.
       const raw = args.trim().slice(4).trim()
       if (!raw) return { kind: 'pullHow' }
       const m = raw.match(/^([^:]+):\s*(.+)$/s)
       if (!m) return HELP
-      const items: { key: string; text: string; goal: number | null }[] = []
+      const items: { key: string; text: string; goal: number | null; link?: boolean }[] = []
       for (const part of split(m[2]!)) {
-        const x = part.match(/^(\S+)\s+(.+?)\s*=>\s*(#?\d+|new)$/i)
-        if (!x) return HELP
-        items.push({ key: x[1]!, text: x[2]!, goal: /new/i.test(x[3]!) ? null : goalNo(x[3]!) })
+        const x = part.match(/^(\S+)\s+(.+?)\s*=>\s*(link\s+)?(#?\d+|new)$/i)
+        if (!x || (x[3] && /new/i.test(x[4]!))) return HELP
+        items.push({ key: x[1]!, text: x[2]!, goal: /new/i.test(x[4]!) ? null : goalNo(x[4]!), ...(x[3] ? { link: true } : {}) })
       }
       return items.length ? op({ kind: 'pull', source: m[1]!.trim(), label: '@here', items }) : HELP
     }

@@ -80,6 +80,26 @@ test('a pull card leaves out tracked keys, toggles rows, and Add files the ticke
   expect(gone.pull).toBeUndefined()
 })
 
+test('a link row sets the goal key instead of adding work, and summaries show it', () => {
+  let s = build([{ kind: 'add', texts: ['Internal apps', 'Keyed'], label: 'qoyod' }], AT)
+  s.goals[1]!.key = 'QYDDEV-9'
+  const items = [
+    { key: 'QYDDEV-30', text: 'Developer Platform', goal: 1, link: true },
+    { key: 'QYDDEV-31', text: 'Other epic', goal: 2, link: true }, // goal 2 already has a key
+    { key: 'QYDDEV-32', text: 'Webhooks story', goal: 1 },
+  ]
+  s = build([{ kind: 'pull', source: 'Jira', label: 'qoyod', items }], AT, s)
+  expect(s.pull!.items.map(i => i.key)).toEqual(['QYDDEV-30', 'QYDDEV-32'])
+  const r = applyOp(s, { kind: 'accept' }, AT)
+  if ('error' in r) throw new Error(r.error)
+  expect(r.state.goals[0]!.key).toBe('QYDDEV-30')
+  expect(r.state.goals[0]!.subs.map(x => [x.text, x.key])).toEqual([['Webhooks story', 'QYDDEV-32']])
+  expect(r.events.find(e => e.type === 'goal.link')?.key).toBe('QYDDEV-30')
+  expect(summarize(r.events, new Date(2026, 10, 1), new Date(2026, 11, 1), 'Nov', false)).toContain('#1 Internal apps (QYDDEV-30)')
+  expect(parse('pull Jira: QYDDEV-30 Developer Platform => link 31')).toEqual({ kind: 'op', op: { kind: 'pull', source: 'Jira', label: '@here', items: [{ key: 'QYDDEV-30', text: 'Developer Platform', goal: 31, link: true }] } })
+  expect(parse('pull Jira: QYDDEV-30 Developer Platform => link new').kind).toBe('help')
+})
+
 test('wait, unwait, pick and pull parse; a bare pull asks how', () => {
   expect(parse('wait 31.2 events from product')).toEqual({ kind: 'op', op: { kind: 'wait', goal: 31, sub: 2, on: 'events from product' } })
   expect(parse('wait 31 legal')).toEqual({ kind: 'op', op: { kind: 'wait', goal: 31, on: 'legal' } })
@@ -157,8 +177,8 @@ test('the pane shows Parked last with days and waits, and the pull card with its
     expect(await button(ui, 'pn3')).toBe('add one')
     expect(await button(ui, 'g2')).toBeUndefined() // parked goals leave their label group
     expect(await text(ui, /Assigned to you · Jira/)).toBe('Assigned to you · Jira')
-    expect(await button(ui, 'pQYDDEV-2')).toContain('☑ QYDDEV-2')
-    expect(await text(ui, /→ new goal/)).toBe('  → new goal')
+    expect(await button(ui, 'pQYDDEV-2')).toMatch(/^✓ QYDDEV-2  Forecast model +#1$/)
+    expect(await button(ui, 'pQYDDEV-3')).toMatch(/^✓ QYDDEV-3  Spare refunds +new$/)
     expect(await button(ui, 'pullAdd')).toBe('[ Add 2 ]')
     expect(await button(ui, 'pullPass')).toBe('[ Dismiss ]')
     await ui.unmount()

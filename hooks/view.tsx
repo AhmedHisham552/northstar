@@ -1,7 +1,7 @@
 import { focused } from './brief'
 import { glyph, labelName, progressOf, shownToday, visibleGoals } from './model'
 import type { Parked } from './model'
-import type { Goal, State, View } from '../types'
+import type { Goal, PullItem, State, View } from '../types'
 
 export type { View }
 // parked: worked out by register from the user's options; empty when nothing is parked.
@@ -90,45 +90,52 @@ const TODAY_ROWS = 5
 
 const PARKED = '§parked'
 
-// A card's two actions sit under its border, each a top-level row of the pane like every other button.
+// A card's two actions sit under its border, lined up with the card's text; each is a top-level row like every other button.
 function cardButtons(ui: Els, yes: [string, string, () => void], no: [string, string, () => void]) {
   const { Box, Text, Button } = ui
   return (
-    <Box>
-      <Button key={yes[0]} plain onPress={yes[2]}><Text color="success">{yes[1]}</Text></Button>
+    <Box paddingLeft={2}>
+      <Button key={yes[0]} plain onPress={yes[2]}><Text color={ACCENT} bold>{yes[1]}</Text></Button>
       <Text>  </Text>
       <Button key={no[0]} plain onPress={no[2]}><Text color="subtle">{no[1]}</Text></Button>
     </Box>
   )
 }
 
-// Tasks Claude pulled from the tracker; each row toggles, Add files the ticked ones.
+// Tasks Claude pulled from the tracker, one line each: tick, key, title, and where it goes; Add files the ticked ones.
 function pullCard(ui: Els, v: Shown, width: number, act: Act) {
   const { Box, Text, Button } = ui
   const p = v.state.pull
   if (!p) return null
   const inner = Math.max(1, width - 4)
   const picked = p.items.filter(i => !i.skip).length
-  const where = (goal: number | null) => {
-    const g = goal === null ? undefined : v.state.goals.find(x => x.id === goal)
-    return g ? `→ under #${g.id} ${g.text}` : '→ new goal'
-  }
+  const tasks = p.items.filter(i => !i.link)
+  const links = p.items.filter(i => i.link)
+  const keyW = Math.max(...p.items.map(i => i.key.length))
+  const where = (i: PullItem) => (i.goal === null ? 'new' : i.link ? `key of #${i.goal}` : `#${i.goal}`)
+  const rightW = Math.max(...p.items.map(i => where(i).length))
+  const row = (i: PullItem) => (
+    <Button key={`p${i.key}`} plain onPress={() => act.pick(i.key)}>
+      <Text color={i.skip ? 'subtle' : ACCENT}>{i.skip ? '○' : '✓'}</Text>
+      {' '}
+      <Text color="subtle">{i.key.padEnd(keyW + 2)}</Text>
+      <Text dimColor={i.skip}>{fit(i.text, Math.max(1, inner - keyW - rightW - 5)).padEnd(Math.max(1, inner - keyW - rightW - 5) + 1)}</Text>
+      <Text color="subtle">{where(i).padStart(rightW)}</Text>
+    </Button>
+  )
+  const count = [`${tasks.length} task${tasks.length === 1 ? '' : 's'} not in your goals`, ...(links.length ? [`${links.length} parent${links.length === 1 ? '' : 's'}`] : [])].join(' · ')
   return (
     <Box flexDirection="column" marginBottom={1}>
       <Box flexDirection="column" borderStyle="round" borderColor="subtle" paddingX={1}>
-        <Text color={ACCENT}>{fit(`Assigned to you · ${p.source}`, inner)}</Text>
-        <Text bold>{`${p.items.length} not in your goals`}</Text>
-        {p.items.map(i => (
-          <Box flexDirection="column">
-            <Button key={`p${i.key}`} plain onPress={() => act.pick(i.key)}>
-              <Text color={i.skip ? 'subtle' : 'success'}>{i.skip ? '☐' : '☑'}</Text>
-              {' '}
-              <Text color="suggestion">{i.key}</Text>
-              <Text dimColor={i.skip}>{fit(` ${i.text}`, Math.max(1, inner - 2 - i.key.length))}</Text>
-            </Button>
-            <Text color="subtle">{fit(`  ${where(i.goal)}`, inner)}</Text>
+        <Text color={ACCENT} bold>{fit(`Assigned to you · ${p.source}`, inner)}</Text>
+        <Box marginBottom={1}><Text color="subtle">{fit(count, inner)}</Text></Box>
+        {tasks.map(row)}
+        {links.length > 0 && (
+          <Box flexDirection="column" marginTop={tasks.length ? 1 : 0}>
+            <Text color="subtle">{fit('Parents of your goals', inner)}</Text>
+            {links.map(row)}
           </Box>
-        ))}
+        )}
       </Box>
       {cardButtons(ui, ['pullAdd', picked ? `[ Add ${picked} ]` : '[ Add ]', act.takePull], ['pullPass', '[ Dismiss ]', act.passPull])}
     </Box>
