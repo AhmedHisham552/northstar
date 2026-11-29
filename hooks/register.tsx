@@ -97,8 +97,8 @@ function pullHow(o: Opts, s: State): string {
   return [
     `Pull my assigned tasks from ${src.name}.`,
     `1. Fetch ${which}, using ${src.how}. If that connection is unavailable or needs sign-in, tell me so and stop; change nothing.`,
-    `2. Leave out tasks already tracked: ${known.length ? known.join(', ') : 'none yet'}.`,
-    '3. Match each remaining task to one of my open goals when it clearly belongs there, else mark it new:',
+    `2. Leave out tasks already tracked: ${known.length ? known.join(', ') : 'none yet'}. Leave out containers too (epics, initiatives, milestones): they hold the work, they are not the work.`,
+    '3. Match each remaining task to one of my open goals when it clearly belongs there (its parent epic or initiative is a good hint), else mark it new:',
     ...(open.length ? open : ['  (no open goals)']),
     `4. Call update_goals once with: "pull ${src.name}: KEY Short title => <goal number or new>; KEY Short title => new" (titles under 60 characters, no semicolons in them). It shows a card in the pane for me to pick from; tell me in one line how many tasks it found.`,
     'Never create, edit or move anything in the tracker.',
