@@ -1,4 +1,6 @@
-export type Sub = { id: number; text: string; done: boolean }
+// wait: blocked on someone else, with what it waits for. key: the tracker id it was pulled from ('QYDDEV-20760').
+export type Wait = { on: string; since: string }
+export type Sub = { id: number; text: string; done: boolean; wait?: Wait; key?: string }
 export type Goal = {
   id: number
   text: string
@@ -10,7 +12,14 @@ export type Goal = {
   doneAt: string | null
   nextSub: number
   subs: Sub[]
+  // Last change to the goal or its sub-tasks; a goal idle long enough parks.
+  touchedAt?: string
+  wait?: Wait
+  key?: string
 }
+// Tasks Claude fetched from the user's tracker, waiting on the pane's card; goal null = a new goal.
+export type PullItem = { key: string; text: string; goal: number | null; skip?: boolean }
+export type Pull = { source: string; label: string | null; items: PullItem[] }
 // names: label key → the label as first typed, for display ('getpaid' → 'GetPaid').
 // active: work in progress, key '3' (goal) or '3.2' (sub-task) → when it started.
 // Today: what got finished today. Ticks carry a ref ('19.1', '#19'); ad-hoc work logged with `did` carries an id.
@@ -25,6 +34,10 @@ export type State = {
   names?: Record<string, string>
   nextLog?: number
   today?: Today
+  pull?: Pull
+  // Days the parked reminder and the morning pull last ran, so each runs once a day.
+  nudged?: string
+  pulled?: string
 }
 export type View = { state: State | null; label: string; today: string; collapsed?: string[] }
 

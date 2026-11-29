@@ -1,6 +1,6 @@
-import type { DoneItem, Goal, State, Sub, Today } from '../types'
+import type { DoneItem, Goal, Pull, PullItem, State, Sub, Today } from '../types'
 
-export type { DoneItem, Goal, State, Sub, Today }
+export type { DoneItem, Goal, Pull, PullItem, State, Sub, Today }
 export type Event = {
   at: string
   type: string
@@ -27,11 +27,17 @@ export type Op =
   | { kind: 'undo'; id?: number }
   | { kind: 'group'; title: string; ids: number[] }
   | { kind: 'offer'; title: string; label: string | null }
-  | { kind: 'accept'; card?: 'offer' }
-  | { kind: 'dismiss'; card?: 'offer' }
+  | { kind: 'accept'; card?: Card }
+  | { kind: 'dismiss'; card?: Card }
+  | { kind: 'wait'; goal: number; sub?: number; on: string }
+  | { kind: 'unwait'; goal: number; sub?: number }
+  | { kind: 'pull'; source: string; label: string | null; items: { key: string; text: string; goal: number | null }[] }
+  | { kind: 'pick'; key: string }
+  | { kind: 'mark'; what: 'nudged' | 'pulled' }
   | { kind: 'start'; goal: number; sub?: number }
   | { kind: 'stop'; goal?: number; sub?: number }
 
+export type Card = 'group' | 'offer' | 'pull'
 type Result = { state: State; events: Event[] } | { error: string }
 
 // Longer goal names get a short title, with the full text kept as the goal's detail.
@@ -83,6 +89,42 @@ function unmark(s: State, key: string) {
 }
 
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)))
+
+export type WorkWeek = 'sun-thu' | 'mon-fri'
+export const workdays = (w: WorkWeek) => (w === 'mon-fri' ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4])
+const dateOf = (day: string) => {
+  const [y, m, d] = day.slice(0, 10).split('-').map(Number)
+  return new Date(y!, m! - 1, d!)
+}
+
+// Working days after `from` up to and including `to`, so a weekend never makes a goal look stale.
+export function workDaysBetween(from: string, to: string, w: WorkWeek): number {
+  const days = workdays(w)
+  let n = 0
+  for (let d = dateOf(from), end = dateOf(to); d < end; ) {
+    d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)
+    if (days.includes(d.getDay())) n++
+  }
+  return n
+}
+
+export type Parked = { goal: Goal; why: 'waiting' | 'no next step' | 'idle'; days: number }
+
+// Open goals with nothing to do next: waiting on someone, every sub-task done, or untouched for parkDays working days. NOW never parks.
+export function parkedGoals(s: State, nowId: number | undefined, today: string, parkDays: number, w: WorkWeek): Parked[] {
+  const out: Parked[] = []
+  for (const g of s.goals) {
+    if (g.doneAt || g.id === nowId) continue
+    const open = g.subs.filter(x => !x.done)
+    const days = workDaysBetween(g.touchedAt ?? g.createdAt, today, w)
+    const why = g.wait || (open.length && open.every(x => x.wait)) ? 'waiting' : g.subs.length && !open.length ? 'no next step' : days >= parkDays ? 'idle' : null
+    if (why) out.push({ goal: g, why, days })
+  }
+  return out
+}
+
+// Every tracker key already in the goals, open or done, so a pull never adds a task twice.
+export const trackedKeys = (s: State) => new Set(s.goals.flatMap(g => [g.key, ...g.subs.map(x => x.key)]).filter((k): k is string => !!k).map(k => k.toUpperCase()))
 
 export function applyOp(input: State, op: Op, at: string): Result {
   const s: State = structuredClone(input)
@@ -145,8 +187,54 @@ export function applyOp(input: State, op: Op, at: string): Result {
     return { state: s, events }
   }
 
-  // yes/no without a card act on the grouping card first, then the goal card.
-  if ((op.kind === 'accept' || op.kind === 'dismiss') && (op.card === 'offer' || !s.today?.suggest) && s.today?.offer && shownToday(s, at.slice(0, 10))) {
+  if (op.kind === 'mark') {
+    s[op.what] = at.slice(0, 10)
+    return { state: s, events }
+  }
+
+  // Claude's pull: tasks from the tracker for a card; keys already tracked are left out.
+  if (op.kind === 'pull') {
+    const known = trackedKeys(s)
+    const items = op.items.filter(i => !known.has(i.key.toUpperCase())).map(i => ({ ...i, goal: i.goal !== null && s.goals.some(g => g.id === i.goal && !g.doneAt) ? i.goal : null }))
+    if (!items.length) return { error: `nothing new from ${op.source}: every task is already in your goals` }
+    s.pull = { source: op.source, label: op.label, items }
+    return { state: s, events }
+  }
+
+  if (op.kind === 'pick') {
+    const item = s.pull?.items.find(i => i.key.toUpperCase() === op.key.toUpperCase())
+    if (!item) return { error: `no ${op.key} on the pull card` }
+    item.skip = !item.skip
+    return { state: s, events }
+  }
+
+  // yes/no without a card act on the grouping card first, then the goal card, then the pull card.
+  const card: Card | undefined =
+    op.kind === 'accept' || op.kind === 'dismiss'
+      ? op.card ?? (s.today?.suggest ? 'group' : s.today?.offer && shownToday(s, at.slice(0, 10)) ? 'offer' : s.pull ? 'pull' : 'group')
+      : undefined
+  if (card === 'pull') {
+    const p = s.pull
+    if (!p) return { error: op.kind === 'accept' ? 'nothing to accept' : 'nothing to dismiss' }
+    delete s.pull
+    if (op.kind === 'dismiss') return { state: s, events }
+    for (const i of p.items.filter(x => !x.skip)) {
+      const g = i.goal === null ? undefined : s.goals.find(x => x.id === i.goal && !x.doneAt)
+      if (g) {
+        const sub = { id: g.nextSub++, text: i.text, done: false, key: i.key }
+        g.subs.push(sub)
+        g.touchedAt = at
+        log(g, 'sub.add', { sub: sub.id, text: sub.text })
+      } else {
+        const n: Goal = { id: s.nextId++, text: i.text, key: i.key, label: p.label, progress: null, createdAt: at, doneAt: null, nextSub: 1, subs: [] }
+        s.goals.push(n)
+        log(n, 'goal.add')
+      }
+    }
+    return { state: s, events }
+  }
+
+  if (card === 'offer' && s.today?.offer && shownToday(s, at.slice(0, 10))) {
     const t = s.today
     const o = t.offer!
     delete t.offer
@@ -232,6 +320,7 @@ export function applyOp(input: State, op: Op, at: string): Result {
       // The pane sends the state it showed, so a stale pane can't undo another session's tick.
       if (op.done !== undefined && op.done === sub.done) return { state: s, events }
       sub.done = !sub.done
+      if (sub.done) delete sub.wait
       if (sub.done) unmark(s, `${g.id}.${sub.id}`)
       if (sub.done) done(`${g.id}.${sub.id}`, sub.text)
       else undone(`${g.id}.${sub.id}`)
@@ -295,6 +384,17 @@ export function applyOp(input: State, op: Op, at: string): Result {
       log(g, 'sub.rename', { sub: sub.id, text: sub.text })
       break
     }
+    case 'wait':
+    case 'unwait': {
+      const sub = op.sub === undefined ? undefined : g.subs.find(x => x.id === op.sub)
+      if (op.sub !== undefined && !sub) return { error: `no sub-task ${g.id}.${op.sub}` }
+      const item: { wait?: { on: string; since: string } } = sub ?? g
+      if (op.kind === 'wait') item.wait = { on: op.on, since: at }
+      else if (!item.wait) return { error: `${sub ? `${g.id}.${sub.id}` : `#${g.id}`} is not waiting` }
+      else delete item.wait
+      log(g, `${sub ? 'sub' : 'goal'}.${op.kind}`, { ...(sub ? { sub: sub.id, text: sub.text } : {}), ...(op.kind === 'wait' ? { note: op.on } : {}) })
+      break
+    }
     case 'tag': {
       const old = labelKey(g.label)
       if (s.focus[old] === g.id) delete s.focus[old]
@@ -303,5 +403,6 @@ export function applyOp(input: State, op: Op, at: string): Result {
       break
     }
   }
+  if (s.goals.includes(g)) g.touchedAt = at
   return { state: s, events }
 }

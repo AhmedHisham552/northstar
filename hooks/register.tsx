@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import { TITLE_MAX, applyOp, isActive, labelKey } from './model'
-import type { Goal, Op } from './model'
+import { TITLE_MAX, applyOp, isActive, labelKey, parkedGoals, trackedKeys } from './model'
+import type { Goal, Op, State } from './model'
 import { idle, idleStops } from './idle'
 import { repoLabel } from './label'
 import { parse } from './parse'
@@ -11,7 +11,7 @@ import { appendEvent, dataDir, engineIo, loadState, migrate, readEvents, saveSta
 import type { Engine } from './store'
 import { dayRange, localDay, localIso, periodRange, postPrompt, summarize } from './summary'
 import type { WorkWeek } from './summary'
-import { goalsBrief, hintTail, shortTitle, titlePrompt, workPrompt } from './brief'
+import { focused, goalsBrief, hintTail, shortTitle, titlePrompt, workPrompt } from './brief'
 import { paneTree, summaryTree } from './view'
 import type { View } from './view'
 
@@ -56,7 +56,9 @@ export const HELP = [
   '/track move <n>[, <n> …] @label  move goals to a label (@general, @here)',
   '/track did <what you did>        log ad-hoc work under Today',
   '/track undo [n]                  remove logged item n (default: the newest)',
+  '/track wait <n|n.m> <on what>    mark it blocked on someone (⏸); unwait <n|n.m>',
   '/track yes | no                  accept or dismiss the card in the pane',
+  '/northstar:pull                  bring in tasks assigned to you (Task source option)',
   '/track @label                    open / close a label in the pane',
   '/track yesterday | today | week  summary with a ready-to-post update',
   '/track from YYYY-MM-DD to YYYY-MM-DD',
@@ -64,7 +66,44 @@ export const HELP = [
   '/track done-list                 finished goals',
 ].join('\n')
 
-type Opts = { dataDir: string | undefined; workWeek: WorkWeek; autoUpdate: boolean; dispatch: 'agents' | 'workflow' }
+type Source = 'none' | 'jira' | 'github' | 'linear' | 'other'
+type Opts = {
+  dataDir: string | undefined
+  workWeek: WorkWeek
+  autoUpdate: boolean
+  dispatch: 'agents' | 'workflow'
+  taskSource: Source
+  taskQuery: string
+  autoPull: boolean
+  parkDays: number
+}
+
+const SOURCES: Record<Exclude<Source, 'none'>, { name: string; how: string; which: string }> = {
+  jira: { name: 'Jira', how: 'the Atlassian (Jira) tools', which: 'issues assigned to me that are not done' },
+  github: { name: 'GitHub', how: 'the gh CLI (gh search issues --assignee=@me --state=open, and gh search prs --review-requested=@me --state=open)', which: 'open issues and pull requests assigned to me or waiting for my review' },
+  linear: { name: 'Linear', how: 'the Linear tools', which: 'my issues that are not completed' },
+  other: { name: 'my tracker', how: 'whatever tools fit the description below', which: 'my open tasks' },
+}
+
+const parkedOf = (v: View & { state: State }, o: Opts) => parkedGoals(v.state, focused(v)?.id, v.today, o.parkDays, o.workWeek)
+
+// What Claude follows for /northstar:pull: fetch with its own connections, then hand the tasks back for the card.
+function pullHow(o: Opts, s: State): string {
+  if (o.taskSource === 'none') return 'No task source is set, so there is nothing to pull. Choose one under /plugin → Northstar → Task source.'
+  const src = SOURCES[o.taskSource]
+  const which = o.taskQuery.trim() || src.which
+  const known = [...trackedKeys(s)]
+  const open = s.goals.filter(g => !g.doneAt).map(g => `  #${g.id} ${g.text}${g.subs.length ? ` (${g.subs.map(x => x.text).join('; ')})` : ''}`)
+  return [
+    `Pull my assigned tasks from ${src.name}.`,
+    `1. Fetch ${which}, using ${src.how}. If that connection is unavailable or needs sign-in, tell me so and stop; change nothing.`,
+    `2. Leave out tasks already tracked: ${known.length ? known.join(', ') : 'none yet'}.`,
+    '3. Match each remaining task to one of my open goals when it clearly belongs there, else mark it new:',
+    ...(open.length ? open : ['  (no open goals)']),
+    `4. Call update_goals once with: "pull ${src.name}: KEY Short title => <goal number or new>; KEY Short title => new" (titles under 60 characters, no semicolons in them). It shows a card in the pane for me to pick from; tell me in one line how many tasks it found.`,
+    'Never create, edit or move anything in the tracker.',
+  ].join('\n')
+}
 
 function dir($: Engine, o: Opts) {
   return dataDir(engineIo($), o.dataDir)
@@ -130,7 +169,7 @@ async function change($: Engine, o: Opts, input: Op): Promise<string> {
     op.kind === 'add' && op.label === '@here' ? { ...op, label } :
     op.kind === 'focus' && op.label === '@here' ? { ...op, label } :
     op.kind === 'tag' && op.label === '@here' ? { ...op, label } :
-    (op.kind === 'did' || op.kind === 'offer') && op.label === '@here' ? { ...op, label } : op
+    (op.kind === 'did' || op.kind === 'offer' || op.kind === 'pull') && op.label === '@here' ? { ...op, label } : op
   const at = localIso(await now($))
   const current = await loadState(io, d)
   // `focus off` clears the focus NOW shows: the repo's, else General's.
@@ -146,14 +185,19 @@ async function change($: Engine, o: Opts, input: Op): Promise<string> {
   if (target.kind === 'group') return `Suggested in the pane: group as "${target.title}" (/track yes or /track no)`
   if (target.kind === 'offer') return `Suggested in the pane: track "${target.title}" as a goal (/track yes or /track no)`
   if (r.events.length === 1 && r.events[0]!.type === 'goal.add') return `goal add: #${r.events[0]!.goal} ${r.events[0]!.text}`
+  if (target.kind === 'mark') return ''
+  if (target.kind === 'pull') return `Suggested in the pane: ${r.state.pull!.items.length} tasks from ${target.source} (/track yes to add the ticked ones, /track no to dismiss)`
+  if (target.kind === 'pick') return `Toggled ${target.key} on the pull card.`
   if (target.kind === 'dismiss') return 'Suggestion dismissed.'
-  if (target.kind === 'accept') return r.events.filter(e => e.type === 'goal.add').map(e => `grouped: #${e.goal} ${e.text}`).join('\n')
+  if (target.kind === 'wait') return `waiting: ${target.sub ? `${target.goal}.${target.sub}` : `#${target.goal}`} on ${target.on}`
+  if (target.kind === 'unwait') return `no longer waiting: ${target.sub ? `${target.goal}.${target.sub}` : `#${target.goal}`}`
+  if (target.kind === 'accept' && r.events.some(e => e.type === 'adhoc.group')) return r.events.filter(e => e.type === 'goal.add').map(e => `grouped: #${e.goal} ${e.text}`).join('\n')
   return r.events.map(e => `${e.type.replace('.', ' ')}: ${e.sub ? `${e.goal}.${e.sub}` : `#${e.goal}`} ${e.text}`).join('\n')
 }
 
 async function summary($: Engine, o: Opts, range: { from: Date; to: Date; title: string }, byLabel: boolean): Promise<string> {
   const events = await readEvents(engineIo($), await dir($, o), localDay(range.to))
-  const log = summarize(events, range.from, range.to, range.title, byLabel)
+  const log = summarize(events, range.from, range.to, range.title, byLabel, { days: o.parkDays, workWeek: o.workWeek })
   if (log.startsWith('Nothing logged')) return log
   const post = await $.model.complete({ model: MODEL, prompt: postPrompt(log, byLabel ? 'span' : 'day'), maxTokens: 300 })
   return `${log}\n\nPOST\n${post.isAnswered ? post.text.trim() : '(post could not be generated)'}`
@@ -163,6 +207,11 @@ async function run($: Engine, o: Opts, cmd: Cmd): Promise<string> {
   switch (cmd.kind) {
     case 'help':
       return HELP
+    case 'pullHow': {
+      const s = await loadState(engineIo($), await dir($, o))
+      if (o.taskSource !== 'none') await change($, o, { kind: 'mark', what: 'pulled' })
+      return pullHow(o, s)
+    }
     case 'op':
       return change($, o, cmd.op)
     case 'ops': {
@@ -204,6 +253,10 @@ export const register: Register = (on, options) => {
     workWeek: options.workWeek === 'mon-fri' ? 'mon-fri' : 'sun-thu',
     autoUpdate: options.autoUpdate !== false,
     dispatch: options.dispatch === 'workflow' ? 'workflow' : 'agents',
+    taskSource: (['jira', 'github', 'linear', 'other'] as const).find(x => x === options.taskSource) ?? 'none',
+    taskQuery: typeof options.taskQuery === 'string' ? options.taskQuery : '',
+    autoPull: options.autoPull === true,
+    parkDays: Math.max(1, Number(options.parkDays) || 3),
   }
 
   on('session.start', async ($, e, next) => {
@@ -283,7 +336,7 @@ export const register: Register = (on, options) => {
     const busy = Object.keys(state.active ?? {}).length > 0
     const nowMs = busy ? await $.clock.now() : 0
     const f = busy ? ((await read($, frame)) ?? 0) : 0
-    return paneTree(ui as never, { ...v, state }, e.props.bodyColumns, {
+    return paneTree(ui as never, { ...v, state, parked: parkedOf({ ...v, state }, o) }, e.props.bodyColumns, {
       spin: key => (busy && isActive(state, key, nowMs) ? SPINNER[f % SPINNER.length]! : null),
       focus: goal => void change($, o, { kind: 'focus', goal, label: '@here' }),
       tick: (goal, sub, done) => void change($, o, { kind: 'tick', goal, sub, done }),
@@ -292,6 +345,10 @@ export const register: Register = (on, options) => {
       dismiss: () => void change($, o, { kind: 'dismiss' }),
       take: () => void change($, o, { kind: 'accept', card: 'offer' }),
       pass: () => void change($, o, { kind: 'dismiss', card: 'offer' }),
+      pick: key => void change($, o, { kind: 'pick', key }),
+      takePull: () => void change($, o, { kind: 'accept', card: 'pull' }),
+      passPull: () => void change($, o, { kind: 'dismiss', card: 'pull' }),
+      fill: text => void $.prompt.fill({ text }),
     })
   })
 
@@ -313,5 +370,11 @@ export const register: Register = (on, options) => {
     const v = await read($, view)
     // Sent even with no open goals, so ad-hoc work still gets logged.
     if (!o.autoUpdate || e.command || !v?.state) return next(e)
-    return next({ ...e, context: [...(e.context ?? []), goalsBrief({ ...v, state: v.state })] })
+    const shown = { ...v, state: v.state }
+    const parked = parkedOf(shown, o)
+    // The parked reminder and the morning pull each go out once a day, across sessions.
+    const nudge = parked.length > 0 && v.state.nudged !== v.today
+    const pull = o.autoPull && o.taskSource !== 'none' && v.state.pulled !== v.today
+    if (nudge) await change($, o, { kind: 'mark', what: 'nudged' })
+    return next({ ...e, context: [...(e.context ?? []), goalsBrief(shown, { parked, nudge, pull })] })
   })}
