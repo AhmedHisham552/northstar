@@ -216,3 +216,33 @@ test('options: with Jira, pull lists the steps, tracked keys and open goals, and
   expect(r.result).toContain('"pull Jira: KEY Short title => <goal number or new>')
   expect(JSON.parse(files.get('/home/u/.northstar/goals.json')!).pulled).toBe(DAY)
 })
+
+test('up, down and top move sub-tasks within their goal and goals within their list', () => {
+  let s = build([{ kind: 'add', texts: ['A', 'B', 'C'], label: 'qoyod' }, { kind: 'sub', goal: 1, texts: ['x', 'y', 'z'] }], AT)
+  s = build([{ kind: 'order', goal: 1, sub: 3, dir: 'top' }, { kind: 'order', goal: 1, sub: 1, dir: 'down' }], AT, s)
+  expect(s.goals[0]!.subs.map(x => x.text)).toEqual(['z', 'y', 'x'])
+  s = build([{ kind: 'order', goal: 3, dir: 'up' }], AT, s)
+  expect(s.goals.map(g => g.text)).toEqual(['A', 'C', 'B'])
+  // among: the pane's list, so a move skips the Now goal shown elsewhere
+  s = build([{ kind: 'order', goal: 2, dir: 'up', among: [3, 2] }], AT, s)
+  expect(s.goals.map(g => g.text)).toEqual(['A', 'B', 'C'])
+  expect(err(s, { kind: 'order', goal: 1, sub: 3, dir: 'up' })).toBe("1.3 can't move up")
+  expect(parse('top 31.2')).toEqual({ kind: 'op', op: { kind: 'order', goal: 31, sub: 2, dir: 'top' } })
+  expect(parse('down 17')).toEqual({ kind: 'op', op: { kind: 'order', goal: 17, dir: 'down' } })
+})
+
+test('the ⇅ toggle shows arrows on rows instead of making them clickable', async ($, on) => {
+  let s = build([{ kind: 'add', texts: ['Now goal', 'Second', 'Third'], label: 'qoyod' }, { kind: 'sub', goal: 1, texts: ['x', 'y'] }, { kind: 'focus', goal: 1, label: 'qoyod' }], AT)
+  on('state.get', () => ({ value: { value: { state: s, label: 'qoyod', today: DAY, collapsed: ['§order'] }, version: 1 } }))
+  const ui = await $.ui.mount(PANE('terminal'))
+  expect(await button(ui, 'order')).toBe('⇅ done')
+  expect(await button(ui, 'up1.1')).toBeUndefined() // first sub-task can't go up
+  expect(await button(ui, 'dn1.1')).toBe('↓')
+  expect(await button(ui, 'up1.2')).toBe('↑')
+  expect(await button(ui, 's1.1')).toBeUndefined() // no tick while reordering
+  expect(await button(ui, 'g2')).toBeUndefined()
+  expect(await button(ui, 'dn2')).toBe('↓')
+  expect(await button(ui, 'up3')).toBe('↑')
+  expect(await button(ui, 'dn3')).toBeUndefined()
+  await ui.unmount()
+})

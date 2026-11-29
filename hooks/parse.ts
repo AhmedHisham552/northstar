@@ -115,6 +115,10 @@ export function parse(args: string): Cmd {
     }
     case 'unwait':
       return words.length !== 2 ? HELP : dotted ? op({ kind: 'unwait', goal: Number(dotted[1]), sub: Number(dotted[2]) }) : n ? op({ kind: 'unwait', goal: n }) : HELP
+    case 'up':
+    case 'down':
+    case 'top':
+      return words.length !== 2 ? HELP : dotted ? op({ kind: 'order', goal: Number(dotted[1]), sub: Number(dotted[2]), dir: cmd as 'up' }) : n ? op({ kind: 'order', goal: n, dir: cmd as 'up' }) : HELP
     case 'pick':
       return words.length === 2 ? op({ kind: 'pick', key: a }) : HELP
     case 'pull': {

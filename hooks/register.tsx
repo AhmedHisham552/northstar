@@ -56,6 +56,7 @@ export const HELP = [
   '/track move <n>[, <n> …] @label  move goals to a label (@general, @here)',
   '/track did <what you did>        log ad-hoc work under Today',
   '/track undo [n]                  remove logged item n (default: the newest)',
+  '/track up | down | top <n|n.m>   reorder (or ⇅ in the pane)',
   '/track wait <n|n.m> <on what>    mark it blocked on someone (⏸); unwait <n|n.m>',
   '/track yes | no                  accept or dismiss the card in the pane',
   '/northstar:pull                  bring in tasks assigned to you (Task source option)',
@@ -191,6 +192,7 @@ async function change($: Engine, o: Opts, input: Op): Promise<string> {
     const links = r.state.pull!.items.filter(i => i.link).length
     return `Suggested in the pane: ${r.state.pull!.items.length - links} tasks${links ? ` and ${links} parent${links === 1 ? '' : 's'}` : ''} from ${target.source} (/track yes to add the ticked ones, /track no to dismiss)`
   }
+  if (target.kind === 'order') return `moved ${target.sub === undefined ? `#${target.goal}` : `${target.goal}.${target.sub}`} ${target.dir}`
   if (target.kind === 'pick') return `Toggled ${target.key} on the pull card.`
   if (target.kind === 'dismiss') return 'Suggestion dismissed.'
   if (target.kind === 'wait') return `waiting: ${target.sub ? `${target.goal}.${target.sub}` : `#${target.goal}`} on ${target.on}`
@@ -276,7 +278,7 @@ export const register: Register = (on, options) => {
       name: 'update_goals',
       description:
         "Read or change the user's goals pane, or get a summary. Takes one /track command line without the slash word, e.g. " +
-        '"add @here Write docs; Ship v2", "sub 3 Draft; Review", "tick 3.1 \\"note\\"", "3 60", "done 3", "focus 3", "rename 3 New name", "move 3 @work", "did Rewrote the status sync", "offer Cash forecast spike", "group Northstar fixes: 3, 4, 5", "yesterday", "week", "from 2026-11-01 to 2026-11-15". ' +
+        '"add @here Write docs; Ship v2", "sub 3 Draft; Review", "tick 3.1 \\"note\\"", "3 60", "done 3", "focus 3", "rename 3 New name", "move 3 @work", "top 3.2", "up 4", "down 3.1", "did Rewrote the status sync", "offer Cash forecast spike", "group Northstar fixes: 3, 4, 5", "yesterday", "week", "from 2026-11-01 to 2026-11-15". ' +
         'A goal name over ' + TITLE_MAX + ' characters gets a short title, with the full text kept as its details. ' +
         'Use it when work you did completes a listed sub-task or moves a goal, or when the user asks about their goals or for a standup/weekly summary. Goal numbers are the #ids shown in the pane.',
       isDeferred: false,
@@ -353,6 +355,7 @@ export const register: Register = (on, options) => {
       takePull: () => void change($, o, { kind: 'accept', card: 'pull' }),
       passPull: () => void change($, o, { kind: 'dismiss', card: 'pull' }),
       fill: text => void $.prompt.fill({ text }),
+      order: (goal, sub, dir, among) => void change($, o, { kind: 'order', goal, dir, ...(sub === undefined ? {} : { sub }), ...(among ? { among } : {}) }),
     })
   })
 

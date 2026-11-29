@@ -50,8 +50,8 @@ test('pane shows NOW with sub-tasks, groups, other labels open and cuts long nam
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount(PANE(surface))
     expect(await texts(ui, /^Now$/)).toBe('Now')
-    expect(await texts(ui, /Goals/)).toBe('✦ Northstar · Goals')
-    expect(await texts(ui, /^0\/5$/)).toBe('0/5')
+    expect(await texts(ui, /Goals/)).toMatch(/^✦ Northstar · Goals +$/)
+    expect(await texts(ui, /^ +0\/5$/)).toMatch(/0\/5$/)
     expect(await texts(ui, /#1 Card research/)).toBe('◑ #1 Card research')
     expect(await texts(ui, /^1\/2$/)).toBe('1/2')
     expect(await texts(ui, /^━+─+$/)).toMatch(/^━{14,17}─+$/)

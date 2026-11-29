@@ -21,6 +21,9 @@ type Act = {
   takePull: () => void
   passPull: () => void
   fill: (text: string) => void
+  order: (goal: number, sub: number | undefined, dir: 'up' | 'down', among?: number[]) => void
+  // Set by the pane while the ⇅ toggle is on: rows show arrows instead of acting on a click.
+  ordering?: boolean
 }
 
 const ACCENT = 'claude'
@@ -62,24 +65,49 @@ function parts(ui: Els, p: Parts, width: number) {
 const WAIT = 'warning'
 const waitLine = (ui: Els, on: string, indent: string, width: number) => <ui.Text color={WAIT}>{fit(`${indent}waiting on ${on}`, width)}</ui.Text>
 
+// ↑ ↓ on the right of a row while reordering; a · holds the place of an arrow that can't move.
+const ARROWS = 4
+function arrowRow(ui: Els, row: unknown[], key: string, up: (() => void) | null, down: (() => void) | null) {
+  const { Box, Text, Button } = ui
+  const arrow = (k: string, glyph: string, fn: (() => void) | null) =>
+    fn ? <Button key={`${k}${key}`} plain onPress={fn}><Text color={ACCENT}>{glyph}</Text></Button> : <Text color="subtle">·</Text>
+  return (
+    <Box>
+      <Text>{row}</Text>
+      <Text> </Text>
+      {arrow('up', '↑', up)}
+      <Text> </Text>
+      {arrow('dn', '↓', down)}
+    </Box>
+  )
+}
+
 // Sub-tasks under a goal, each one a click to tick or untick; a waiting one shows ⏸ and what it waits for.
 function subRows(ui: Els, g: Goal, width: number, act: Act, only?: (s: Goal['subs'][number]) => boolean, indent = '  ') {
-  return g.subs.filter(s => !only || only(s)).flatMap(s => {
+  const ordering = act.ordering && !only
+  return g.subs.filter(s => !only || only(s)).flatMap((s, i, all) => {
     const spin = s.done ? null : act.spin(`${g.id}.${s.id}`)
     const waiting = !s.done && s.wait
-    const row = (
+    const cells = parts(ui, { indent, mark: s.done ? '✓' : waiting ? '⏸' : spin ?? '○', num: `${g.id}.${s.id}`, text: s.text, right: '', done: s.done, busy: !!spin, ...(s.key ? { key: s.key } : {}), ...(waiting ? { markColor: WAIT, dim: true } : {}) }, ordering ? width - ARROWS : width)
+    const row = ordering ? (
+      arrowRow(ui, cells, `${g.id}.${s.id}`, i > 0 ? () => act.order(g.id, s.id, 'up') : null, i < all.length - 1 ? () => act.order(g.id, s.id, 'down') : null)
+    ) : (
       <ui.Button key={`s${g.id}.${s.id}`} plain onPress={() => act.tick(g.id, s.id, !s.done)}>
-        {parts(ui, { indent, mark: s.done ? '✓' : waiting ? '⏸' : spin ?? '○', num: `${g.id}.${s.id}`, text: s.text, right: '', done: s.done, busy: !!spin, ...(s.key ? { key: s.key } : {}), ...(waiting ? { markColor: WAIT, dim: true } : {}) }, width)}
+        {cells}
       </ui.Button>
     )
     return waiting ? [row, waitLine(ui, s.wait!.on, `${indent}  `, width)] : [row]
   })
 }
 
-function goalRow(ui: Els, g: Goal, width: number, act: Act) {
+function goalRow(ui: Els, g: Goal, width: number, act: Act, among?: number[]) {
   const mark = goalMark(g, act)
-  const row = parts(ui, { mark, num: `#${g.id}`, text: g.text, right: amount(g), done: !!g.doneAt, busy: !g.doneAt && mark !== glyph(progressOf(g)), ...(g.key ? { key: g.key } : {}) }, width)
-  const head = g.doneAt ? <ui.Text>{row}</ui.Text> : <ui.Button key={`g${g.id}`} plain onPress={() => act.focus(g.id)}>{row}</ui.Button>
+  const ordering = act.ordering && among
+  const row = parts(ui, { mark, num: `#${g.id}`, text: g.text, right: ordering ? '' : amount(g), done: !!g.doneAt, busy: !g.doneAt && mark !== glyph(progressOf(g)), ...(g.key ? { key: g.key } : {}) }, ordering ? width - ARROWS : width)
+  const i = among?.indexOf(g.id) ?? -1
+  const head = ordering
+    ? arrowRow(ui, row, `${g.id}`, i > 0 ? () => act.order(g.id, undefined, 'up', among) : null, i < among.length - 1 ? () => act.order(g.id, undefined, 'down', among) : null)
+    : g.doneAt ? <ui.Text>{row}</ui.Text> : <ui.Button key={`g${g.id}`} plain onPress={() => act.focus(g.id)}>{row}</ui.Button>
   return g.doneAt || !g.subs.length ? head : <ui.Box flexDirection="column">{head}{subRows(ui, g, width, act)}</ui.Box>
 }
 
@@ -89,6 +117,7 @@ const ALL = '§all'
 const TODAY_ROWS = 5
 
 const PARKED = '§parked'
+const ORDER = '§order'
 
 // A card's two actions sit under its border, lined up with the card's text; each is a top-level row like every other button.
 function cardButtons(ui: Els, yes: [string, string, () => void], no: [string, string, () => void]) {
@@ -234,16 +263,20 @@ function todayTree(ui: Els, v: Shown, width: number, act: Act) {
   )
 }
 
-export function paneTree(ui: Els, v: Shown, width: number, act: Act) {
+export function paneTree(ui: Els, v: Shown, width: number, base: Act) {
   const { Box, Text, Button } = ui
+  const ordering = (v.collapsed ?? []).includes(ORDER)
+  const act = { ...base, ordering }
   const goals = visibleGoals(v.state, v.today)
   const done = goals.filter(g => g.doneAt).length
   const count = `${done}/${goals.length}`
+  const toggle = ordering ? '⇅ done' : '⇅'
   const header = (
     <Box flexDirection="column" marginBottom={1}>
-      <Box justifyContent="space-between">
-        <Text color={ACCENT} bold>✦ Northstar · Goals</Text>
-        <Text color="subtle">{count}</Text>
+      <Box>
+        <Text color={ACCENT} bold>{'✦ Northstar · Goals'.padEnd(Math.max(1, width - toggle.length - count.length - 2))}</Text>
+        {goals.length ? <Button key="order" plain onPress={() => act.toggle(ORDER)}><Text color={ordering ? ACCENT : 'subtle'}>{toggle}</Text></Button> : <Text>{' '.repeat(toggle.length)}</Text>}
+        <Text color="subtle">{`  ${count}`}</Text>
       </Box>
       <Text color="subtle">{'─'.repeat(width)}</Text>
     </Box>
@@ -294,7 +327,7 @@ export function paneTree(ui: Els, v: Shown, width: number, act: Act) {
       {groups.map(([name, list]) => (
         <Box flexDirection="column" marginBottom={1}>
           <Text color={ACCENT} bold>{name}</Text>
-          {list.map(g => goalRow(ui, g, width, act))}
+          {list.map(g => goalRow(ui, g, width, act, list.map(x => x.id)))}
         </Box>
       ))}
       {[...others].map(([label, list]) =>
@@ -303,7 +336,7 @@ export function paneTree(ui: Els, v: Shown, width: number, act: Act) {
             <Button key={`l${label}`} plain onPress={() => act.toggle(label)}>
               <Text color={ACCENT}>{`▾ ${labelName(v.state, label)}`}</Text>
             </Button>
-            {list.map(g => goalRow(ui, g, width, act))}
+            {list.map(g => goalRow(ui, g, width, act, list.map(x => x.id)))}
           </Box>
         ) : (
           <Button key={`l${label}`} plain onPress={() => act.toggle(label)}>

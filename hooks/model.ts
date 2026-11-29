@@ -32,6 +32,8 @@ export type Op =
   | { kind: 'dismiss'; card?: Card }
   | { kind: 'wait'; goal: number; sub?: number; on: string }
   | { kind: 'unwait'; goal: number; sub?: number }
+  // among: the goal ids shown next to it in the pane, so a move skips goals shown elsewhere.
+  | { kind: 'order'; goal: number; sub?: number; dir: 'up' | 'down' | 'top'; among?: number[] }
   | { kind: 'pull'; source: string; label: string | null; items: { key: string; text: string; goal: number | null; link?: boolean }[] }
   | { kind: 'pick'; key: string }
   | { kind: 'mark'; what: 'nudged' | 'pulled' }
@@ -403,6 +405,20 @@ export function applyOp(input: State, op: Op, at: string): Result {
       else delete item.wait
       log(g, `${sub ? 'sub' : 'goal'}.${op.kind}`, { ...(sub ? { sub: sub.id, text: sub.text } : {}), ...(op.kind === 'wait' ? { note: op.on } : {}) })
       break
+    }
+    case 'order': {
+      // Sub-tasks move within their goal; goals within the open goals of their label (or the pane's list).
+      const list: { id: number }[] = op.sub === undefined ? s.goals : g.subs
+      const me = op.sub === undefined ? g : g.subs.find(x => x.id === op.sub)
+      if (!me) return { error: `no sub-task ${g.id}.${op.sub}` }
+      const near = op.sub !== undefined ? g.subs : op.among ? op.among.flatMap(id => s.goals.filter(x => x.id === id)) : s.goals.filter(x => x.label === g.label && !x.doneAt)
+      const at_ = near.indexOf(me as never)
+      const to = op.dir === 'top' ? near[0] : near[at_ + (op.dir === 'up' ? -1 : 1)]
+      const name = op.sub === undefined ? `#${g.id}` : `${g.id}.${op.sub}`
+      if (at_ < 0 || !to || to === me) return { error: `${name} can't move ${op.dir === 'top' ? 'higher' : op.dir}` }
+      list.splice(list.indexOf(me), 1)
+      list.splice(list.indexOf(to) + (op.dir === 'down' ? 1 : 0), 0, me)
+      return { state: s, events }
     }
     case 'tag': {
       const old = labelKey(g.label)

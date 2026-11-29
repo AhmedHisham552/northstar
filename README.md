@@ -104,6 +104,7 @@ Your goals carry over: Northstar keeps reading `~/.waypoint` or `~/.claude-goals
 | `/track offer Cash forecast spike` | Show a "Track as a goal?" card in the pane (Claude uses this) |
 | `/track group Slack fixes: 4, 5, 6` | Show a card offering to group those ad-hoc items as a goal (Claude uses this) |
 | `/track wait 31.2 events from product` | Mark sub-task 31.2 as waiting on someone; `/track unwait 31.2` clears it |
+| `/track top 31.2` | Move sub-task 31.2 to the top of its goal; `up` and `down` move one place, for goals too. Or click ⇅ in the pane for arrows on every row |
 | `/track yes` / `/track no` | Accept or dismiss the card in the pane (grouping, "Track as a goal?" or a pull) |
 | `/northstar:pull` | Bring the tasks assigned to you into the pane as a card (needs `taskSource`) |
 | `/track rename 3 New name` | Rename a goal (`3.2` for a sub-task); its sub-tasks and details stay |
