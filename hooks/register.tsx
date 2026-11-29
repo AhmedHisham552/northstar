@@ -187,7 +187,10 @@ async function change($: Engine, o: Opts, input: Op): Promise<string> {
   if (target.kind === 'offer') return `Suggested in the pane: track "${target.title}" as a goal (/track yes or /track no)`
   if (r.events.length === 1 && r.events[0]!.type === 'goal.add') return `goal add: #${r.events[0]!.goal} ${r.events[0]!.text}`
   if (target.kind === 'mark') return ''
-  if (target.kind === 'pull') return `Suggested in the pane: ${r.state.pull!.items.length} tasks from ${target.source} (/track yes to add the ticked ones, /track no to dismiss)`
+  if (target.kind === 'pull') {
+    const links = r.state.pull!.items.filter(i => i.link).length
+    return `Suggested in the pane: ${r.state.pull!.items.length - links} tasks${links ? ` and ${links} parent${links === 1 ? '' : 's'}` : ''} from ${target.source} (/track yes to add the ticked ones, /track no to dismiss)`
+  }
   if (target.kind === 'pick') return `Toggled ${target.key} on the pull card.`
   if (target.kind === 'dismiss') return 'Suggestion dismissed.'
   if (target.kind === 'wait') return `waiting: ${target.sub ? `${target.goal}.${target.sub}` : `#${target.goal}`} on ${target.on}`
