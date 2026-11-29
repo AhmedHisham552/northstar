@@ -97,7 +97,7 @@ function pullHow(o: Opts, s: State): string {
   return [
     `Pull my assigned tasks from ${src.name}.`,
     `1. Fetch ${which}, using ${src.how}. If that connection is unavailable or needs sign-in, tell me so and stop; change nothing.`,
-    `2. Leave out tasks already tracked: ${known.length ? known.join(', ') : 'none yet'}. Containers (epics, initiatives, milestones) hold the work; they are not tasks themselves.`,
+    `2. Leave out tasks already tracked: ${known.length ? known.join(', ') : 'none yet'}. Containers hold the work and are not tasks: judge by issue type (epics, initiatives) or by having child issues, never by the title, so a story named "Milestone 1" is still a task.`,
     '3. Match each remaining task to one of my open goals when it clearly belongs there (its parent epic or initiative is a good hint), else mark it new:',
     ...(open.length ? open : ['  (no open goals)']),
     `   For each goal above with no key yet, look for the open epic or initiative it clearly belongs to (the closest parent; an epic over its initiative) and link it. Leave every other container out.`,
