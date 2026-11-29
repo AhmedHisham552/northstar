@@ -116,10 +116,10 @@ function pullCard(ui: Els, v: Shown, width: number, act: Act) {
   const rightW = Math.max(...p.items.map(i => where(i).length))
   const row = (i: PullItem) => (
     <Button key={`p${i.key}`} plain onPress={() => act.pick(i.key)}>
-      <Text color={i.skip ? 'subtle' : ACCENT}>{i.skip ? '○' : '✓'}</Text>
+      <Text color={i.skip ? 'subtle' : 'success'}>{i.skip ? '[ ]' : '[✓]'}</Text>
       {' '}
       <Text color="subtle">{i.key.padEnd(keyW + 2)}</Text>
-      <Text dimColor={i.skip}>{fit(i.text, Math.max(1, inner - keyW - rightW - 5)).padEnd(Math.max(1, inner - keyW - rightW - 5) + 1)}</Text>
+      <Text dimColor={i.skip}>{fit(i.text, Math.max(1, inner - keyW - rightW - 7)).padEnd(Math.max(1, inner - keyW - rightW - 7) + 1)}</Text>
       <Text color="subtle">{where(i).padStart(rightW)}</Text>
     </Button>
   )

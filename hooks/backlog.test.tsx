@@ -177,8 +177,8 @@ test('the pane shows Parked last with days and waits, and the pull card with its
     expect(await button(ui, 'pn3')).toBe('add one')
     expect(await button(ui, 'g2')).toBeUndefined() // parked goals leave their label group
     expect(await text(ui, /Assigned to you · Jira/)).toBe('Assigned to you · Jira')
-    expect(await button(ui, 'pQYDDEV-2')).toMatch(/^✓ QYDDEV-2  Forecast model +#1$/)
-    expect(await button(ui, 'pQYDDEV-3')).toMatch(/^✓ QYDDEV-3  Spare refunds +new$/)
+    expect(await button(ui, 'pQYDDEV-2')).toMatch(/^\[✓\] QYDDEV-2  Forecast model +#1$/)
+    expect(await button(ui, 'pQYDDEV-3')).toMatch(/^\[✓\] QYDDEV-3  Spare refunds +new$/)
     expect(await button(ui, 'pullAdd')).toBe('[ Add 2 ]')
     expect(await button(ui, 'pullPass')).toBe('[ Dismiss ]')
     await ui.unmount()
