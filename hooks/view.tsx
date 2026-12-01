@@ -101,7 +101,7 @@ function subRows(ui: Els, g: Goal, width: number, act: Act, only?: (s: Goal['sub
   })
 }
 
-function goalRow(ui: Els, g: Goal, width: number, act: Act, among?: number[]) {
+function goalRow(ui: Els, g: Goal, width: number, act: Act, among?: number[], only?: (s: Goal['subs'][number]) => boolean) {
   const mark = goalMark(g, act)
   const ordering = act.ordering && among
   const row = parts(ui, { mark, num: `#${g.id}`, text: g.text, right: ordering ? '' : amount(g), done: !!g.doneAt, busy: !g.doneAt && mark !== glyph(progressOf(g)), ...(g.key ? { key: g.key } : {}) }, ordering ? width - ARROWS : width)
@@ -109,7 +109,7 @@ function goalRow(ui: Els, g: Goal, width: number, act: Act, among?: number[]) {
   const head = ordering
     ? arrowRow(ui, row, `${g.id}`, i > 0 ? () => act.order(g.id, undefined, 'up', among) : null, i < among.length - 1 ? () => act.order(g.id, undefined, 'down', among) : null)
     : g.doneAt ? <ui.Text>{row}</ui.Text> : <ui.Button key={`g${g.id}`} plain onPress={() => act.focus(g.id)}>{row}</ui.Button>
-  return g.doneAt || !g.subs.length ? head : <ui.Box flexDirection="column">{head}{subRows(ui, g, width, act)}</ui.Box>
+  return g.doneAt || !g.subs.length ? head : <ui.Box flexDirection="column">{head}{subRows(ui, g, width, act, only)}</ui.Box>
 }
 
 // Pane toggles kept with the collapsed labels; § can't start a repo label.
@@ -312,24 +312,22 @@ export function paneTree(ui: Els, v: Shown, width: number, base: Act) {
       {header}
       {offerCard(ui, v, width, act)}
       {pullCard(ui, v, width, act)}
-      {now && (
+      {(now || tabs.length > 0) && (
         <Box flexDirection="column" marginBottom={1}>
           <Box justifyContent="space-between">
-            <Text color={ACCENT} bold>Now</Text>
-            {amount(now) && <Text color="subtle">{amount(now)}</Text>}
+            <Text color={ACCENT} bold>Working on</Text>
+            {now && amount(now) && <Text color="subtle">{amount(now)}</Text>}
           </Box>
-          {progressBar(ui, now, width)}
-          <Text bold wrap="wrap">
-            <Text color={now.doneAt ? 'success' : ACCENT}>{goalMark(now, act)}</Text> <Text color="subtle">{`#${now.id}`}</Text> {now.text}
-          </Text>
-          {now.detail && <Text dimColor wrap="wrap">{fit(now.detail, width * 4)}</Text>}
-          {subRows(ui, now, width, act)}
-        </Box>
-      )}
-      {tabs.length > 0 && (
-        <Box flexDirection="column" marginBottom={1}>
-          <Text color={ACCENT} bold>In other tabs</Text>
-          {tabs.map(g => goalRow(ui, g, width, act))}
+          {now && progressBar(ui, now, width)}
+          {now && (
+            <Text bold wrap="wrap">
+              <Text color={now.doneAt ? 'success' : ACCENT}>{now.doneAt ? glyph(100) : act.spin(String(now.id)) ?? '▶'}</Text> <Text color="subtle">{`#${now.id}`}</Text> {now.text}
+            </Text>
+          )}
+          {now?.detail && <Text dimColor wrap="wrap">{fit(now.detail, width * 4)}</Text>}
+          {now && subRows(ui, now, width, act)}
+          {/* Other tabs' goals: only what is left to do. */}
+          {tabs.map(g => goalRow(ui, g, width, act, undefined, s => !s.done))}
         </Box>
       )}
       {groups.map(([name, list]) => (

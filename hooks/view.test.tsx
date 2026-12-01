@@ -49,10 +49,10 @@ test('pane shows NOW with sub-tasks, groups, other labels open and cuts long nam
   on('state.get', () => view(state))
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount(PANE(surface))
-    expect(await texts(ui, /^Now$/)).toBe('Now')
+    expect(await texts(ui, /^Working on$/)).toBe('Working on')
     expect(await texts(ui, /Goals/)).toMatch(/^✦ Northstar · Goals +$/)
     expect(await texts(ui, /^ +0\/5$/)).toMatch(/0\/5$/)
-    expect(await texts(ui, /#1 Card research/)).toBe('◑ #1 Card research')
+    expect(await texts(ui, /#1 Card research/)).toBe('▶ #1 Card research')
     expect(await texts(ui, /^1\/2$/)).toBe('1/2')
     expect(await texts(ui, /^━+─+$/)).toMatch(/^━{14,17}─+$/)
     expect(await button(ui, 'g2')).toBe('○ #2 Demo prep')
@@ -242,7 +242,7 @@ test('sub-tasks show under every goal, not only Now', async ($, on) => {
   ])
   on('state.get', () => view(s))
   const ui = await $.ui.mount(PANE('terminal'))
-  expect(await texts(ui, /^Now$/)).toBeUndefined()
+  expect(await texts(ui, /^Working on$/)).toBeUndefined()
   expect(await button(ui, 's1.1')).toContain('✓ 1.1 Proposal')
   expect(await button(ui, 's1.2')).toContain('○ 1.2 Align')
   await ui.unmount()
@@ -273,10 +273,10 @@ test('a goal card shows above the goals with Add and Dismiss', async ($, on) => 
   await ui.unmount()
 })
 
-test('each session keeps its own NOW, and the pane lists goals open in other tabs', async ($, on) => {
+test('Working on shows this tab first, then other live tabs with only their open sub-tasks', async ($, on) => {
   const two = build([
-    { kind: 'focus', goal: 1, label: 'shop', session: 'a' },
-    { kind: 'focus', goal: 2, label: 'shop', session: 'b' },
+    { kind: 'focus', goal: 2, label: 'shop', session: 'a' },
+    { kind: 'focus', goal: 1, label: 'shop', session: 'b' },
     { kind: 'focus', goal: 3, label: 'shop', session: 'old' },
   ], AT, build([], '2026-11-17T09:00:00+02:00', state))
   // 'old' spoke yesterday: no longer a live tab.
@@ -284,8 +284,11 @@ test('each session keeps its own NOW, and the pane lists goals open in other tab
   on('state.get', () => ({ value: { value: { state: two, label: 'shop', today: DAY, collapsed: [], session: 'a' }, version: 1 } }))
   on('clock.now', () => ({ value: Date.parse(AT) }))
   const ui = await $.ui.mount(PANE('terminal'))
-  expect(await texts(ui, /#1 Card research/)).toBe('◑ #1 Card research')
-  expect(await texts(ui, /^In other tabs$/)).toBe('In other tabs')
-  expect(await button(ui, 'g2')).toBe('○ #2 Demo prep')
+  expect(await texts(ui, /^Working on$/)).toBe('Working on')
+  expect(await texts(ui, /#2 Demo prep/)).toBe('▶ #2 Demo prep')
+  // Tab b's goal sits under it with only its open sub-task.
+  expect(await button(ui, 'g1')).toMatch(/^◑ #1 Card research +1\/2$/)
+  expect(await button(ui, 's1.1')).toBeUndefined()
+  expect(await button(ui, 's1.2')).toContain('○ 1.2 Pricing call')
   await ui.unmount()
 })
