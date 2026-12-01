@@ -6,10 +6,9 @@ type Shown = View & { state: NonNullable<View['state']> }
 
 const amount = (g: Goal) => (g.subs.length ? `${g.subs.filter(s => s.done).length}/${g.subs.length}` : progressOf(g) ? `${progressOf(g)}%` : '')
 
-// This session's NOW; a session that hasn't picked one shows the repo's last focus.
+// This session's NOW; without a session id (tests, old engines) the repo's last focus.
 export function focused(v: Shown): Goal | undefined {
-  const mine = v.session ? v.state.sessions?.[v.session] : undefined
-  const id = mine ? mine.goal : (v.state.focus[v.label] ?? v.state.focus.general)
+  const id = v.session ? v.state.sessions?.[v.session]?.goal : (v.state.focus[v.label] ?? v.state.focus.general)
   return v.state.goals.find(g => g.id === id && !g.doneAt)
 }
 
@@ -60,7 +59,9 @@ export function goalsBrief(v: Shown, x: BriefExtra = {}): string {
     ...(parked.length ? ['', 'Parked goals (nothing to do next):', ...parked.map(p => `  #${p.goal.id} ${p.goal.text}: ${why(p)}`)] : []),
     '',
     'Keep this tracker current with the update_goals tool, without asking:',
-    '- NOW is this session\'s goal; other sessions keep their own. When the user prompts about work that clearly belongs to a different open goal than NOW, call update_goals with "focus <n>" first.',
+    now
+      ? '- NOW is this session\'s goal; other sessions keep their own, and two sessions may share one. When the user prompts about work that clearly belongs to a different open goal than NOW, call update_goals with "focus <n>" first.'
+      : '- This session has no NOW yet; other sessions keep their own. As soon as the user prompts about work that clearly belongs to an open goal (even one NOW in another session), call update_goals with "focus <n>" first.',
     '- When you begin a listed sub-task, call "start <n>.<m>" (it spins in the pane); "start <n>" for a goal without sub-tasks.',
     '- When your work finishes a listed sub-task, call "tick <n>.<m>"; when it finishes a goal without sub-tasks, call "done <n>".',
     '- When you stop working on a started item without finishing it, call "stop <n>" or "stop <n>.<m>".',

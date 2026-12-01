@@ -169,7 +169,7 @@ In the pane, a goal row sets focus and a sub-task row ticks it, by click or keyb
 
   Plain files, so you can back them up, sync them or grep them. They survive reinstalling the plugin.
 - **Labels.** `@here` resolves to the folder name of the repo's main checkout (`git rev-parse --git-common-dir`), so worktrees share a label. Outside git it is the current folder's name.
-- **Focus.** One Now goal per session. A new session starts from the last focus set in its repo (or General's), and a tab that hasn't prompted for 4 hours drops off the other tabs' lists.
+- **Focus.** One Now goal per session. A new session starts with none, and Claude sets it from the first prompt that clearly belongs to a goal (or use `/track focus`); a tab that hasn't prompted for 4 hours drops off the other tabs' lists.
 - **Finished goals** stay in the pane, green, on the day they were finished, then leave it. They stay in the log, the summaries and `/track done-list`.
 - **Two sessions at once.** Each change re-reads the files before writing, so one session doesn't wipe another's goals. Every open pane picks up changes from other sessions within a few seconds. In the rare case two sessions write in the same instant, one log line can be lost.
 

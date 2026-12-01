@@ -315,10 +315,9 @@ export function applyOp(input: State, op: Op, at: string): Result {
     return { state: s, events }
   }
 
-  // A session with no NOW of its own starts from the repo's last focus.
+  // A new session starts with no NOW; Claude picks one from the conversation.
   if (op.kind === 'alive') {
-    const mine = s.sessions?.[op.session]
-    setSession(s, op.session, mine ? mine.goal : (s.focus[op.label] ?? s.focus.general ?? null), at)
+    setSession(s, op.session, s.sessions?.[op.session]?.goal ?? null, at)
     return { state: s, events }
   }
   if (op.kind === 'leave') {
