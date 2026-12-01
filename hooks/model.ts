@@ -21,14 +21,17 @@ export type Op =
   | { kind: 'progress'; goal: number; value: number; note?: string }
   | { kind: 'done'; goal: number; note?: string }
   | { kind: 'rm'; goal: number; sub?: number }
-  | { kind: 'focus'; goal: number | null; label: string | null }
+  // session: the Claude session whose NOW this is; without one, only the label's default changes.
+  | { kind: 'focus'; goal: number | null; label: string | null; session?: string }
+  | { kind: 'alive'; session: string; label: string }
+  | { kind: 'leave'; session: string }
   | { kind: 'tag'; goal: number; label: string | null }
   | { kind: 'rename'; goal: number; sub?: number; text: string; detail?: string }
   | { kind: 'did'; text: string; label: string | null }
   | { kind: 'undo'; id?: number }
   | { kind: 'group'; title: string; ids: number[] }
   | { kind: 'offer'; title: string; label: string | null }
-  | { kind: 'accept'; card?: Card }
+  | { kind: 'accept'; card?: Card; session?: string }
   | { kind: 'dismiss'; card?: Card }
   | { kind: 'wait'; goal: number; sub?: number; on: string }
   | { kind: 'unwait'; goal: number; sub?: number }
@@ -86,6 +89,26 @@ export function isActive(s: State, key: string, nowMs: number): boolean {
   return !!since && nowMs - Date.parse(since) < STALE_MS
 }
 
+// A session that hasn't prompted for 4 hours is a closed or forgotten tab; after a day it is dropped.
+const LIVE_MS = 4 * 60 * 60 * 1000
+const KEEP_MS = 24 * 60 * 60 * 1000
+
+// Goals other live sessions are on, newest first, without the ones this session shows as NOW.
+export function otherTabs(s: State, self: string | undefined, nowMs: number): number[] {
+  const mine = self ? s.sessions?.[self]?.goal : undefined
+  const ids = Object.entries(s.sessions ?? {})
+    .filter(([id, x]) => id !== self && x.goal !== null && x.goal !== mine && nowMs - Date.parse(x.at) < LIVE_MS)
+    .sort(([, a], [, b]) => b.at.localeCompare(a.at))
+    .map(([, x]) => x.goal!)
+  return [...new Set(ids)].filter(id => s.goals.some(g => g.id === id && !g.doneAt))
+}
+
+const setSession = (s: State, session: string | undefined, goal: number | null, at: string) => {
+  if (!session) return
+  const keep = Object.entries(s.sessions ?? {}).filter(([, x]) => Date.parse(at) - Date.parse(x.at) < KEEP_MS)
+  s.sessions = { ...Object.fromEntries(keep), [session]: { goal, at } }
+}
+
 function unmark(s: State, key: string) {
   if (!s.active) return
   for (const k of Object.keys(s.active)) if (k === key || k.startsWith(`${key}.`)) delete s.active[k]
@@ -113,11 +136,11 @@ export function workDaysBetween(from: string, to: string, w: WorkWeek): number {
 
 export type Parked = { goal: Goal; why: 'waiting' | 'no next step' | 'idle'; days: number }
 
-// Open goals with nothing to do next: waiting on someone, every sub-task done, or untouched for parkDays working days. NOW never parks.
-export function parkedGoals(s: State, nowId: number | undefined, today: string, parkDays: number, w: WorkWeek): Parked[] {
+// Open goals with nothing to do next: waiting on someone, every sub-task done, or untouched for parkDays working days. A goal any live session has as NOW never parks.
+export function parkedGoals(s: State, nowIds: number[], today: string, parkDays: number, w: WorkWeek): Parked[] {
   const out: Parked[] = []
   for (const g of s.goals) {
-    if (g.doneAt || g.id === nowId) continue
+    if (g.doneAt || nowIds.includes(g.id)) continue
     const open = g.subs.filter(x => !x.done)
     const days = workDaysBetween(g.touchedAt ?? g.createdAt, today, w)
     const why = g.wait || (open.length && open.every(x => x.wait)) ? 'waiting' : g.subs.length && !open.length ? 'no next step' : days >= parkDays ? 'idle' : null
@@ -256,6 +279,7 @@ export function applyOp(input: State, op: Op, at: string): Result {
     const g: Goal = { id: s.nextId++, text: o.title, label: o.label, progress: null, createdAt: at, doneAt: null, nextSub: 1, subs: [] }
     s.goals.push(g)
     s.focus[labelKey(o.label)] = g.id
+    if (op.kind === 'accept') setSession(s, op.session, g.id, at)
     log(g, 'goal.add')
     return { state: s, events }
   }
@@ -291,8 +315,20 @@ export function applyOp(input: State, op: Op, at: string): Result {
     return { state: s, events }
   }
 
+  // A session with no NOW of its own starts from the repo's last focus.
+  if (op.kind === 'alive') {
+    const mine = s.sessions?.[op.session]
+    setSession(s, op.session, mine ? mine.goal : (s.focus[op.label] ?? s.focus.general ?? null), at)
+    return { state: s, events }
+  }
+  if (op.kind === 'leave') {
+    if (s.sessions) delete s.sessions[op.session]
+    return { state: s, events }
+  }
+
   if (op.kind === 'focus' && op.goal === null) {
     delete s.focus[labelKey(op.label)]
+    setSession(s, op.session, null, at)
     return { state: s, events }
   }
 
@@ -368,6 +404,7 @@ export function applyOp(input: State, op: Op, at: string): Result {
         s.goals = s.goals.filter(x => x.id !== g.id)
         unmark(s, String(g.id))
         for (const k of Object.keys(s.focus)) if (s.focus[k] === g.id) delete s.focus[k]
+        for (const x of Object.values(s.sessions ?? {})) if (x.goal === g.id) x.goal = null
         log(g, 'goal.remove')
       } else {
         const sub = g.subs.find(x => x.id === op.sub)
@@ -379,10 +416,12 @@ export function applyOp(input: State, op: Op, at: string): Result {
       break
     case 'focus': {
       // Now belongs to the session's label (passed in), so a goal from any label can be Now here.
+      // The label keeps the last focus as the default for sessions that haven't picked one.
       const key = op.label ?? labelKey(g.label)
-      if (s.focus[key] === g.id) break // already NOW: nothing to log
+      const same = op.session ? s.sessions?.[op.session]?.goal === g.id : s.focus[key] === g.id
       s.focus[key] = g.id
-      log(g, 'goal.focus')
+      setSession(s, op.session, g.id, at)
+      if (!same) log(g, 'goal.focus')
       break
     }
     case 'start':

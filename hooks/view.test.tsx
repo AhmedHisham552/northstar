@@ -178,6 +178,7 @@ test('the NOW goal shows its details faded under the title', async ($, on) => {
 
 test('Claude gets the goals with each prompt, and the hint line gets the NOW tail', async ($, on) => {
   on('state.get', () => view(state))
+  on('clock.now', () => ({ value: Date.parse(AT) }))
   let context: readonly string[] = []
   let seen: string | undefined
   on('prompt.submit', (_, e) => ((context = (e as { context?: readonly string[] }).context ?? []), { text: e.text }) as never)
@@ -269,5 +270,22 @@ test('a goal card shows above the goals with Add and Dismiss', async ($, on) => 
   expect(await texts(ui, /^Track as a goal\?$/)).toBe('Track as a goal?')
   expect(await button(ui, 'take')).toBe('[ Add ]')
   expect(await button(ui, 'pass')).toBe('[ Dismiss ]')
+  await ui.unmount()
+})
+
+test('each session keeps its own NOW, and the pane lists goals open in other tabs', async ($, on) => {
+  const two = build([
+    { kind: 'focus', goal: 1, label: 'shop', session: 'a' },
+    { kind: 'focus', goal: 2, label: 'shop', session: 'b' },
+    { kind: 'focus', goal: 3, label: 'shop', session: 'old' },
+  ], AT, build([], '2026-11-17T09:00:00+02:00', state))
+  // 'old' spoke yesterday: no longer a live tab.
+  two.sessions!.old!.at = '2026-11-18T01:00:00+02:00'
+  on('state.get', () => ({ value: { value: { state: two, label: 'shop', today: DAY, collapsed: [], session: 'a' }, version: 1 } }))
+  on('clock.now', () => ({ value: Date.parse(AT) }))
+  const ui = await $.ui.mount(PANE('terminal'))
+  expect(await texts(ui, /#1 Card research/)).toBe('◑ #1 Card research')
+  expect(await texts(ui, /^In other tabs$/)).toBe('In other tabs')
+  expect(await button(ui, 'g2')).toBe('○ #2 Demo prep')
   await ui.unmount()
 })

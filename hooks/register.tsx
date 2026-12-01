@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import { TITLE_MAX, applyOp, isActive, labelKey, parkedGoals, trackedKeys } from './model'
+import { TITLE_MAX, applyOp, isActive, labelKey, otherTabs, parkedGoals, trackedKeys } from './model'
 import type { Goal, Op, State } from './model'
 import { idle, idleStops } from './idle'
 import { repoLabel } from './label'
@@ -50,7 +50,7 @@ export const HELP = [
   '/track <n> <0-100> ["note"]      set progress (goals without sub-tasks)',
   '/track done <n> ["note"]         mark goal n done',
   '/track rm <n>[, <n>.<m> …]       remove goals and/or sub-tasks',
-  '/track focus <n> | focus off     set or clear the NOW goal',
+  '/track focus <n> | focus off     set or clear this session\'s NOW goal',
   '/track start <n|n.m> … | stop    mark work in progress (spins in the pane)',
   '/track rename <n|n.m> <name>     rename a goal or sub-task',
   '/track move <n>[, <n> …] @label  move goals to a label (@general, @here)',
@@ -86,7 +86,14 @@ const SOURCES: Record<Exclude<Source, 'none'>, { name: string; how: string; whic
   other: { name: 'my tracker', how: 'whatever tools fit the description below', which: 'my open tasks' },
 }
 
-const parkedOf = (v: View & { state: State }, o: Opts) => parkedGoals(v.state, focused(v)?.id, v.today, o.parkDays, o.workWeek)
+// Goals other live sessions have as NOW.
+const othersOf = (v: View & { state: State }, nowMs: number) => otherTabs(v.state, v.session, nowMs)
+const parkedOf = (v: View & { state: State }, o: Opts, others: number[]) =>
+  parkedGoals(v.state, [...(focused(v) ? [focused(v)!.id] : []), ...others], v.today, o.parkDays, o.workWeek)
+// Read each time: a /clear goes on under a new session id without a session.start.
+const sessionId = ($: Engine) => $.session.id().catch(() => undefined)
+// A session's last-seen time only needs to move every few minutes.
+const BEAT_MS = 10 * 60 * 1000
 
 // What Claude follows for /northstar:pull: fetch with its own connections, then hand the tasks back for the card.
 function pullHow(o: Opts, s: State): string {
@@ -167,9 +174,11 @@ async function change($: Engine, o: Opts, input: Op): Promise<string> {
   const d = await dir($, o)
   const v = await read($, view)
   const label = v?.label ?? 'general'
+  const session = await sessionId($)
   const resolved: Op =
     op.kind === 'add' && op.label === '@here' ? { ...op, label } :
-    op.kind === 'focus' && op.label === '@here' ? { ...op, label } :
+    op.kind === 'focus' ? { ...op, ...(op.label === '@here' ? { label } : {}), ...(session ? { session } : {}) } :
+    op.kind === 'accept' && op.card === 'offer' && session ? { ...op, session } :
     op.kind === 'tag' && op.label === '@here' ? { ...op, label } :
     (op.kind === 'did' || op.kind === 'offer' || op.kind === 'pull') && op.label === '@here' ? { ...op, label } : op
   const at = localIso(await now($))
@@ -180,7 +189,7 @@ async function change($: Engine, o: Opts, input: Op): Promise<string> {
   if ('error' in r) return r.error
   await saveState(io, d, r.state)
   for (const e of r.events) await appendEvent(io, d, e)
-  await update($, view, old => ({ state: r.state, label, today: at.slice(0, 10), collapsed: old?.collapsed ?? [] }))
+  await update($, view, old => ({ state: r.state, label, today: at.slice(0, 10), collapsed: old?.collapsed ?? [], ...(session ? { session } : {}) }))
   if (target.kind === 'focus' && target.goal === null) return `Focus cleared for ${labelKey(target.label)}.`
   if (target.kind === 'did') return `logged today: ${target.text}`
   if (target.kind === 'undo') return target.id === undefined ? 'Removed the newest logged item.' : `Removed logged item ${target.id}.`
@@ -272,7 +281,8 @@ export const register: Register = (on, options) => {
     await migrate(io, d, at)
     const label = await repoLabel((argv, init) => $.process.run(argv, init), e.cwd)
     const state = await loadState(io, d)
-    await update($, view, () => ({ state, label, today: at.slice(0, 10), collapsed: [] }))
+    const session = await sessionId($)
+    await update($, view, () => ({ state, label, today: at.slice(0, 10), collapsed: [], ...(session ? { session } : {}) }))
     await $.command.register({ name: 'track', description: 'Northstar goals pane: add, sub-tasks, tick, focus, summaries (yesterday/today/week)' })
     await $.tool.register({
       name: 'update_goals',
@@ -289,6 +299,12 @@ export const register: Register = (on, options) => {
     $.clock.every(4000, () => void refresh($, o))
     $.clock.every(120, () => void spinTick($))
     $.clock.every(5000, () => void sweepIdle($, o))
+    return next(e)
+  })
+
+  // A closed tab leaves the other tabs' lists at once instead of after 4 hours.
+  on('session.end', async ($, e, next) => {
+    await change($, o, { kind: 'leave', session: e.sessionId }).catch(() => undefined)
     return next(e)
   })
 
@@ -327,7 +343,7 @@ export const register: Register = (on, options) => {
       if (op.kind === 'start') quiet.started.add(op.sub ? `${op.goal}.${op.sub}` : String(op.goal))
     // Claude changed the tracker on its own: say so, with the way back for a focus switch.
     if (cmd.kind === 'op' && ['focus', 'tick', 'done', 'progress', 'did'].includes(cmd.op.kind) && !result.startsWith('no ')) {
-      const prev = before?.state ? (before.state.focus[before.label] ?? before.state.focus.general) : undefined
+      const prev = before?.state ? focused({ ...before, state: before.state })?.id : undefined
       const undo = cmd.op.kind === 'focus' && prev && prev !== cmd.op.goal ? ` · /track focus ${prev} to undo` : ''
       $.ui.toast(`Northstar: ${result.split('\n').at(-1)}${undo}`)
     }
@@ -340,9 +356,10 @@ export const register: Register = (on, options) => {
     if (!v?.state) return <ui.Text dimColor>Loading goals…</ui.Text>
     const state = v.state
     const busy = Object.keys(state.active ?? {}).length > 0
-    const nowMs = busy ? await $.clock.now() : 0
+    const nowMs = busy || state.sessions ? await $.clock.now() : 0
     const f = busy ? ((await read($, frame)) ?? 0) : 0
-    return paneTree(ui as never, { ...v, state, parked: parkedOf({ ...v, state }, o) }, e.props.bodyColumns, {
+    const others = othersOf({ ...v, state }, nowMs)
+    return paneTree(ui as never, { ...v, state, others, parked: parkedOf({ ...v, state }, o, others) }, e.props.bodyColumns, {
       spin: key => (busy && isActive(state, key, nowMs) ? SPINNER[f % SPINNER.length]! : null),
       focus: goal => void change($, o, { kind: 'focus', goal, label: '@here' }),
       tick: (goal, sub, done) => void change($, o, { kind: 'tick', goal, sub, done }),
@@ -374,14 +391,20 @@ export const register: Register = (on, options) => {
   // Each prompt carries the current goals, so Claude can switch focus or tick sub-tasks as the talk moves.
   on('prompt.submit', async ($, e, next) => {
     await refresh($, o)
+    const session = await sessionId($)
+    const seen = await read($, view)
+    const nowMs = await $.clock.now()
+    const mine = session ? seen?.state?.sessions?.[session] : undefined
+    if (session && seen?.state && (!mine || nowMs - Date.parse(mine.at) > BEAT_MS)) await change($, o, { kind: 'alive', session, label: seen.label })
     const v = await read($, view)
     // Sent even with no open goals, so ad-hoc work still gets logged.
     if (!o.autoUpdate || e.command || !v?.state) return next(e)
     const shown = { ...v, state: v.state }
-    const parked = parkedOf(shown, o)
+    const others = othersOf(shown, nowMs)
+    const parked = parkedOf(shown, o, others)
     // The parked reminder and the morning pull each go out once a day, across sessions.
     const nudge = parked.length > 0 && v.state.nudged !== v.today
     const pull = o.autoPull && o.taskSource !== 'none' && v.state.pulled !== v.today
     if (nudge) await change($, o, { kind: 'mark', what: 'nudged' })
-    return next({ ...e, context: [...(e.context ?? []), goalsBrief(shown, { parked, nudge, pull })] })
+    return next({ ...e, context: [...(e.context ?? []), goalsBrief(shown, { parked, nudge, pull, others })] })
   })}

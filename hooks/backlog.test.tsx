@@ -49,11 +49,11 @@ test('goals park when waiting, with no next step, or idle; Now and touched goals
   let s = build([{ kind: 'add', texts: ['Waits', 'No step', 'Idle', 'Fresh', 'Now one'], label: null }, { kind: 'sub', goal: 1, texts: ['A'] }, { kind: 'sub', goal: 2, texts: ['B', 'C'] }], at(old))
   s = build([{ kind: 'wait', goal: 1, sub: 1, on: 'product' }, { kind: 'tick', goal: 2, sub: 1 }, { kind: 'rm', goal: 2, sub: 2 }], at(old), s)
   s = build([{ kind: 'rename', goal: 4, text: 'Fresh' }], at('2026-11-17'), s)
-  const parked = parkedGoals(s, 5, DAY, 3, 'sun-thu').map(p => [p.goal.id, p.why, p.days])
+  const parked = parkedGoals(s, [5], DAY, 3, 'sun-thu').map(p => [p.goal.id, p.why, p.days])
   expect(parked).toEqual([[1, 'waiting', 6], [2, 'no next step', 6], [3, 'idle', 6]])
   // Adding a step to #2 and touching #3 bring them back.
   s = build([{ kind: 'sub', goal: 2, texts: ['Next'] }, { kind: 'focus', goal: 3, label: 'other' }], AT, s)
-  expect(parkedGoals(s, 5, DAY, 3, 'sun-thu').map(p => p.goal.id)).toEqual([1])
+  expect(parkedGoals(s, [5], DAY, 3, 'sun-thu').map(p => p.goal.id)).toEqual([1])
 })
 
 test('a pull card leaves out tracked keys, toggles rows, and Add files the ticked ones', () => {
@@ -119,7 +119,7 @@ test('the brief lists parked goals, waits and keys, and asks for the nudge and t
   s = build([{ kind: 'wait', goal: 1, sub: 1, on: 'product' }], at('2026-11-10'), s)
   s.goals[0]!.subs[0]!.key = 'QYDDEV-9'
   const v = { state: s, label: 'qoyod', today: DAY, collapsed: [] }
-  const parked = parkedGoals(s, undefined, DAY, 3, 'sun-thu')
+  const parked = parkedGoals(s, [], DAY, 3, 'sun-thu')
   const b = goalsBrief(v, { parked, nudge: true, pull: true })
   expect(b).toContain('1.1 [ ] QYDDEV-9 Events (waiting on product since 2026-11-10)')
   expect(b).toContain('Parked goals (nothing to do next):\n  #1 Platform: waiting, 6 working days since the last change')

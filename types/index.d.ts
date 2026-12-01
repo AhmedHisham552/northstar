@@ -39,8 +39,10 @@ export type State = {
   // Days the parked reminder and the morning pull last ran, so each runs once a day.
   nudged?: string
   pulled?: string
+  // sessions: each Claude session's own NOW (null = cleared) and when it last spoke, so parallel tabs don't fight over one focus.
+  sessions?: Record<string, { goal: number | null; at: string }>
 }
-export type View = { state: State | null; label: string; today: string; collapsed?: string[] }
+export type View = { state: State | null; label: string; today: string; collapsed?: string[]; session?: string }
 
 declare module 'claude-code' {
   interface PluginState {

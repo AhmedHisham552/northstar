@@ -5,7 +5,8 @@ import type { Goal, PullItem, State, View } from '../types'
 
 export type { View }
 // parked: worked out by register from the user's options; empty when nothing is parked.
-type Shown = View & { state: State; parked?: Parked[] }
+// others: goals other live sessions have as NOW.
+type Shown = View & { state: State; parked?: Parked[]; others?: number[] }
 // The surface's element table, as $.ui.resolve(e) returns it.
 type Els = { Box: any; Text: any; Button: any }
 type Act = {
@@ -295,7 +296,8 @@ export function paneTree(ui: Els, v: Shown, width: number, base: Act) {
     )
   const now = focusedGoal(v)
   const parkedIds = new Set((v.parked ?? []).map(p => p.goal.id))
-  const rest = goals.filter(g => g !== now && !parkedIds.has(g.id))
+  const tabs = (v.others ?? []).flatMap(id => goals.filter(g => g.id === id && g !== now))
+  const rest = goals.filter(g => g !== now && !tabs.includes(g) && !parkedIds.has(g.id))
   const groups: [string, Goal[]][] = []
   const here = rest.filter(g => g.label === v.label)
   const general = rest.filter(g => g.label === null)
@@ -322,6 +324,12 @@ export function paneTree(ui: Els, v: Shown, width: number, base: Act) {
           </Text>
           {now.detail && <Text dimColor wrap="wrap">{fit(now.detail, width * 4)}</Text>}
           {subRows(ui, now, width, act)}
+        </Box>
+      )}
+      {tabs.length > 0 && (
+        <Box flexDirection="column" marginBottom={1}>
+          <Text color={ACCENT} bold>In other tabs</Text>
+          {tabs.map(g => goalRow(ui, g, width, act))}
         </Box>
       )}
       {groups.map(([name, list]) => (

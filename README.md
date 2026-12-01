@@ -68,7 +68,7 @@ Your goals carry over: Northstar keeps reading `~/.waypoint` or `~/.claude-goals
 ## Features
 
 - **Side pane** that stays beside the chat, about 32 columns wide.
-- **Focus.** One goal is **Now**: it sits on top with its sub-tasks and a progress bar that fills as they are ticked, and the hint line under the prompt keeps it in view (`· ◎ Now ◑ #3 Ship onboarding guide 2/4`).
+- **Focus.** Each session has its own **Now** goal, so tabs working in parallel don't take it from each other. Goals other open tabs are on show under **In other tabs**. Now sits on top with its sub-tasks and a progress bar that fills as they are ticked, and the hint line under the prompt keeps it in view (`· ◎ Now ◑ #3 Ship onboarding guide 2/4`).
 - **Hands-off updates.** Claude sees your open goals with each prompt. When you start talking about another goal, it switches focus. When its work finishes a sub-task, it ticks it. A toast tells you, with a one-line undo.
 - **Live progress.** Whatever is being worked on spins in the pane (`⠹ 3.3 Screenshots`) until it's ticked. Claude and its agents mark sub-tasks as they start them.
 - **Long goals get a short title.** Paste a paragraph into `/track add` and Haiku turns it into a short title. The full text is kept as the goal's details, shown faded under the Now goal and handed word for word to Claude and the agents `/northstar:work` dispatches. A `;` splits goals only when every part is short (60 characters or fewer), so a pasted paragraph stays one goal.
@@ -97,7 +97,7 @@ Your goals carry over: Northstar keeps reading `~/.waypoint` or `~/.claude-goals
 | `/track 3 60 "note"` | Set progress of a goal without sub-tasks |
 | `/track done 3` | Mark goal #3 done |
 | `/track rm 3` / `rm 3.2` / `rm 5, 6, 3.2` | Remove goals and sub-tasks, one or many |
-| `/track focus 3` / `focus off` | Set or clear the Now goal for that goal's label |
+| `/track focus 3` / `focus off` | Set or clear this session's Now goal |
 | `/track start 3.2` / `stop` | Mark work in progress: it spins in the pane until ticked or stopped |
 | `/track did Rewrote the status sync` | Log ad-hoc work under Today |
 | `/track undo 2` | Remove logged item 2 (no number: the newest) |
@@ -169,7 +169,7 @@ In the pane, a goal row sets focus and a sub-task row ticks it, by click or keyb
 
   Plain files, so you can back them up, sync them or grep them. They survive reinstalling the plugin.
 - **Labels.** `@here` resolves to the folder name of the repo's main checkout (`git rev-parse --git-common-dir`), so worktrees share a label. Outside git it is the current folder's name.
-- **Focus.** One Now goal per label. A session shows the focus of its repo's label, or General's when that label has none.
+- **Focus.** One Now goal per session. A new session starts from the last focus set in its repo (or General's), and a tab that hasn't prompted for 4 hours drops off the other tabs' lists.
 - **Finished goals** stay in the pane, green, on the day they were finished, then leave it. They stay in the log, the summaries and `/track done-list`.
 - **Two sessions at once.** Each change re-reads the files before writing, so one session doesn't wipe another's goals. Every open pane picks up changes from other sessions within a few seconds. In the rare case two sessions write in the same instant, one log line can be lost.
 

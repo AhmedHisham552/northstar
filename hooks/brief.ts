@@ -6,8 +6,10 @@ type Shown = View & { state: NonNullable<View['state']> }
 
 const amount = (g: Goal) => (g.subs.length ? `${g.subs.filter(s => s.done).length}/${g.subs.length}` : progressOf(g) ? `${progressOf(g)}%` : '')
 
+// This session's NOW; a session that hasn't picked one shows the repo's last focus.
 export function focused(v: Shown): Goal | undefined {
-  const id = v.state.focus[v.label] ?? v.state.focus.general
+  const mine = v.session ? v.state.sessions?.[v.session] : undefined
+  const id = mine ? mine.goal : (v.state.focus[v.label] ?? v.state.focus.general)
   return v.state.goals.find(g => g.id === id && !g.doneAt)
 }
 
@@ -31,7 +33,7 @@ export function shortTitle(answer: string | null, text: string): string {
 
 const cut = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1)}…`)
 
-export type BriefExtra = { parked?: Parked[]; nudge?: boolean; pull?: boolean }
+export type BriefExtra = { parked?: Parked[]; nudge?: boolean; pull?: boolean; others?: number[] }
 
 const why = (p: Parked) => (p.why === 'idle' ? `untouched for ${p.days} working days` : p.why === 'waiting' ? `waiting, ${p.days} working days since the last change` : 'every sub-task is done but the goal is open')
 
@@ -40,7 +42,7 @@ export function goalsBrief(v: Shown, x: BriefExtra = {}): string {
   const now = focused(v)
   const open = v.state.goals.filter(g => !g.doneAt)
   const lines = open.flatMap(g => [
-    `#${g.id} ${g.key ? `${g.key} ` : ''}${g.text} [${labelKey(g.label)}]${g === now ? ' (NOW)' : ''}${amount(g) ? ` ${amount(g)}` : ''}`,
+    `#${g.id} ${g.key ? `${g.key} ` : ''}${g.text} [${labelKey(g.label)}]${g === now ? ' (NOW)' : x.others?.includes(g.id) ? ' (NOW in another session)' : ''}${amount(g) ? ` ${amount(g)}` : ''}`,
     ...(g.detail ? [`  details: ${g === now ? g.detail : cut(g.detail, 200)}`] : []),
     ...(g.wait ? [`  waiting on ${g.wait.on} since ${g.wait.since.slice(0, 10)}`] : []),
     ...g.subs.map(s => `  ${g.id}.${s.id} [${s.done ? 'x' : ' '}] ${s.key ? `${s.key} ` : ''}${s.text}${!s.done && s.wait ? ` (waiting on ${s.wait.on} since ${s.wait.since.slice(0, 10)})` : ''}`),
@@ -58,7 +60,7 @@ export function goalsBrief(v: Shown, x: BriefExtra = {}): string {
     ...(parked.length ? ['', 'Parked goals (nothing to do next):', ...parked.map(p => `  #${p.goal.id} ${p.goal.text}: ${why(p)}`)] : []),
     '',
     'Keep this tracker current with the update_goals tool, without asking:',
-    '- When the user prompts about work that clearly belongs to a different open goal than NOW, call update_goals with "focus <n>" first.',
+    '- NOW is this session\'s goal; other sessions keep their own. When the user prompts about work that clearly belongs to a different open goal than NOW, call update_goals with "focus <n>" first.',
     '- When you begin a listed sub-task, call "start <n>.<m>" (it spins in the pane); "start <n>" for a goal without sub-tasks.',
     '- When your work finishes a listed sub-task, call "tick <n>.<m>"; when it finishes a goal without sub-tasks, call "done <n>".',
     '- When you stop working on a started item without finishing it, call "stop <n>" or "stop <n>.<m>".',

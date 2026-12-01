@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { applyOp, emptyState, glyph, isActive, labelKey, labelName, progressOf, visibleGoals } from './model'
+import { applyOp, emptyState, glyph, isActive, labelKey, otherTabs, labelName, progressOf, visibleGoals } from './model'
 import type { State } from './model'
 
 const AT = '2026-11-18T10:00:00.000Z'
@@ -205,4 +205,19 @@ test('a grouping card files ad-hoc items under a finished goal, or is dismissed 
   expect(r.state.today!.items.map(i => i.ref ?? i.id)).toEqual([4, '#1'])
   expect(r.state.today!.suggest).toBeUndefined()
   expect(r.events.map(e => e.type)).toEqual(['goal.add', 'sub.add', 'sub.add', 'sub.add', 'sub.done', 'sub.done', 'sub.done', 'adhoc.group', 'goal.done'])
+})
+
+test('sessions keep their own NOW; a new one starts from the repo focus; leaving drops it', () => {
+  let s = ok(applyOp(emptyState(), { kind: 'add', texts: ['A', 'B'], label: 'work' }, AT)).state
+  s = ok(applyOp(s, { kind: 'focus', goal: 1, label: 'work', session: 'x' }, AT)).state
+  s = ok(applyOp(s, { kind: 'focus', goal: 2, label: 'work', session: 'y' }, AT)).state
+  expect(s.sessions).toEqual({ x: { goal: 1, at: AT }, y: { goal: 2, at: AT } })
+  expect(otherTabs(s, 'x', Date.parse(AT))).toEqual([2])
+  s = ok(applyOp(s, { kind: 'alive', session: 'z', label: 'work' }, AT)).state
+  expect(s.sessions!.z!.goal).toBe(2)
+  s = ok(applyOp(s, { kind: 'focus', goal: null, label: 'work', session: 'y' }, AT)).state
+  expect(s.sessions!.y!.goal).toBe(null)
+  s = ok(applyOp(s, { kind: 'leave', session: 'z' }, AT)).state
+  expect(Object.keys(s.sessions!)).toEqual(['x', 'y'])
+  expect(otherTabs(s, 'x', Date.parse(AT) + 5 * 3600 * 1000)).toEqual([])
 })
