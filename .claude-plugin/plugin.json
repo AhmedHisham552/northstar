@@ -1,6 +1,6 @@
 {
   "name": "northstar",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Northstar: a goals pane for Claude Code (/track): focus, sub-tasks, labels per repo, and standup/weekly summaries from a change log",
   "license": "MIT",
   "types": "./types/index.d.ts",
@@ -41,6 +41,43 @@
         "workflow"
       ],
       "default": "agents"
+    },
+    "taskSource": {
+      "type": "string",
+      "title": "Task source",
+      "description": "Where /northstar:pull fetches the tasks assigned to you. Claude uses the connection you already have (the Atlassian connector, gh, the Linear connector); none turns pulling off",
+      "options": [
+        "none",
+        "jira",
+        "github",
+        "linear",
+        "other"
+      ],
+      "default": "none"
+    },
+    "taskQuery": {
+      "type": "string",
+      "title": "Which tasks",
+      "description": "Plain words for what to pull, e.g. \"assigned to me in the current sprint\". With Other, also say which tracker, e.g. \"my Asana tasks in the Growth project\". Empty uses the source's default",
+      "default": ""
+    },
+    "autoPull": {
+      "type": "boolean",
+      "title": "Pull every morning",
+      "description": "On your first prompt of the day, Claude pulls once and shows the card. Nothing is added without your press",
+      "default": false
+    },
+    "parkDays": {
+      "type": "string",
+      "title": "Park after",
+      "description": "Working days without a change before an open goal moves to Parked",
+      "options": [
+        "2",
+        "3",
+        "5",
+        "7"
+      ],
+      "default": "3"
     }
   }
 }

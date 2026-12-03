@@ -15,15 +15,17 @@ https://github.com/user-attachments/assets/9fbbdf9f-567a-44c9-a817-db1280c7b6c0
 
 
 ```
-✦ Northstar · Goals        0/4
+✦ Northstar · Goals     ⇅  0/7
 ──────────────────────────────
-Now                        2/4
+Working on                 2/4
 ━━━━━━━━━━━━━━━───────────────
-◑ #3 Ship onboarding guide
+▶ #3 Ship onboarding guide
   ✓ 3.1 Outline
   ✓ 3.2 First draft
   ○ 3.3 Screenshots
   ○ 3.4 Review
+◑ #5 Pricing page          1/2
+  ○ 5.2 Copy review
 
 my-app
 ○ #6 Fix flaky login test
@@ -37,9 +39,18 @@ General
 ✓ 3.2 First draft
 · 8 Rewrote the Slack update
 ✓ 3.1 Outline
+
+▾ Parked                     1
+  ◔ #4 Migrate billing        5d
+    ⏸ 4.2 Vendor contract
+      waiting on legal
 ```
 
+▶ is this session's goal; #5 is what another open tab is on. Parked goals went quiet: waiting on someone, out of next steps, or idle.
+
 ## Quick start
+
+Needs a Claude Code build with plugin panes; tested on 2.1.335. On an older build the plugin installs but no pane appears, so update Claude Code first.
 
 ```
 /plugin install northstar --marketplace AhmedHisham552/northstar
@@ -68,13 +79,16 @@ Your goals carry over: Northstar keeps reading `~/.waypoint` or `~/.claude-goals
 ## Features
 
 - **Side pane** that stays beside the chat, about 32 columns wide.
-- **Focus.** One goal is **Now**: it sits on top with its sub-tasks and a progress bar that fills as they are ticked, and the hint line under the prompt keeps it in view (`· ◎ Now ◑ #3 Ship onboarding guide 2/4`).
+- **Focus.** Each session has its own **Now** goal, so tabs working in parallel don't take it from each other. The **Working on** block shows this tab's goal first (▶), then the goals other open tabs are on with only their open sub-tasks. It sits on top with its sub-tasks and a progress bar that fills as they are ticked, and the hint line under the prompt keeps it in view (`· ◎ Now ◑ #3 Ship onboarding guide 2/4`).
 - **Hands-off updates.** Claude sees your open goals with each prompt. When you start talking about another goal, it switches focus. When its work finishes a sub-task, it ticks it. A toast tells you, with a one-line undo.
 - **Live progress.** Whatever is being worked on spins in the pane (`⠹ 3.3 Screenshots`) until it's ticked. Claude and its agents mark sub-tasks as they start them.
 - **Long goals get a short title.** Paste a paragraph into `/track add` and Haiku turns it into a short title. The full text is kept as the goal's details, shown faded under the Now goal and handed word for word to Claude and the agents `/northstar:work` dispatches. A `;` splits goals only when every part is short (60 characters or fewer), so a pasted paragraph stays one goal.
 - **Today.** The bottom of the pane lists what got finished today, newest first: ticked sub-tasks and goals (`✓`) and ad-hoc work (`·`), each with its number so `/track undo 8` can remove a wrong entry. It shows five; `+N more` opens the rest and the header collapses it. It starts fresh each day.
 - **Ad-hoc work is logged for you.** When Claude finishes something that isn't a goal (a Slack rewrite, a quick fix), it logs one line with `did`, so summaries and standups stop missing it. It never adds goals on its own: when new multi-step work matches no open goal, it shows a "Track as a goal?" card in the pane, and the goal is added only if you press Add.
 - **Grouping card.** When three or more of today's ad-hoc items share a topic, a faded card in the pane offers to group them as a goal. **Group** (or `/track yes`) files them as that goal's ticked sub-tasks; **Dismiss** (or `/track no`) drops the card, and the same grouping isn't offered again.
+- **Parked.** Open goals with nothing to do next move to a Parked section at the bottom of the pane: every open sub-task is waiting, every sub-task is done, or nothing changed for 3 working days (the `parkDays` setting). Each shows its idle days. Clicking one focuses it, which brings it back. Once a day, Claude ends a reply with one line asking for a next step.
+- **Waiting.** `/track wait 31.2 events from product` marks a sub-task (or goal) as blocked on someone else. It shows ⏸ with what it waits for, and standups list it under WAITING. Ticking it or `/track unwait 31.2` clears it.
+- **Pull your assigned tasks.** Set `taskSource` to Jira, GitHub, Linear or Other, then run `/northstar:pull`. Claude fetches your open tasks with the connection you already have, skips the ones already tracked, and suggests a goal for each on a card. Untick what you don't want and press Add. Northstar never changes the tracker; Claude asks before moving a ticket.
 - **Sub-tasks** with a goal's progress worked out from them. Progress shows as a filling circle `○ ◔ ◑ ◕ ✓`, with a count (`2/4`) beside goals that have sub-tasks and a percentage beside those that don't, once they have moved.
 - **Labels per repo.** Goals added with `@here` belong to the repo you are in, and every worktree of that repo shares them. Other repos' labels show as one header line you can click to open. Untagged goals are **General**.
 - **Change log.** Adds, ticks, progress, focus and removals are recorded with their time and an optional note.
@@ -94,13 +108,16 @@ Your goals carry over: Northstar keeps reading `~/.waypoint` or `~/.claude-goals
 | `/track 3 60 "note"` | Set progress of a goal without sub-tasks |
 | `/track done 3` | Mark goal #3 done |
 | `/track rm 3` / `rm 3.2` / `rm 5, 6, 3.2` | Remove goals and sub-tasks, one or many |
-| `/track focus 3` / `focus off` | Set or clear the Now goal for that goal's label |
+| `/track focus 3` / `focus off` | Set or clear this session's Now goal |
 | `/track start 3.2` / `stop` | Mark work in progress: it spins in the pane until ticked or stopped |
 | `/track did Rewrote the status sync` | Log ad-hoc work under Today |
 | `/track undo 2` | Remove logged item 2 (no number: the newest) |
 | `/track offer Cash forecast spike` | Show a "Track as a goal?" card in the pane (Claude uses this) |
 | `/track group Slack fixes: 4, 5, 6` | Show a card offering to group those ad-hoc items as a goal (Claude uses this) |
-| `/track yes` / `/track no` | Accept or dismiss the card in the pane (grouping or "Track as a goal?") |
+| `/track wait 31.2 events from product` | Mark sub-task 31.2 as waiting on someone; `/track unwait 31.2` clears it |
+| `/track top 31.2` | Move sub-task 31.2 to the top of its goal; `up` and `down` move one place, for goals too. Or click ⇅ in the pane for arrows on every row |
+| `/track yes` / `/track no` | Accept or dismiss the card in the pane (grouping, "Track as a goal?" or a pull) |
+| `/northstar:pull` | Bring the tasks assigned to you into the pane as a card (needs `taskSource`) |
 | `/track rename 3 New name` | Rename a goal (`3.2` for a sub-task); its sub-tasks and details stay |
 | `/track move 3, 5 @label` | Move goals to a label (`@general` to clear, `@here` for this repo); `tag` still works |
 | `/track @label` | Open or close another label in the pane (or click its header) |
@@ -163,7 +180,7 @@ In the pane, a goal row sets focus and a sub-task row ticks it, by click or keyb
 
   Plain files, so you can back them up, sync them or grep them. They survive reinstalling the plugin.
 - **Labels.** `@here` resolves to the folder name of the repo's main checkout (`git rev-parse --git-common-dir`), so worktrees share a label. Outside git it is the current folder's name.
-- **Focus.** One Now goal per label. A session shows the focus of its repo's label, or General's when that label has none.
+- **Focus.** One Now goal per session. A new session starts with none, and Claude sets it from the first prompt that clearly belongs to a goal (or use `/track focus`); a tab that hasn't prompted for 4 hours drops off the other tabs' lists.
 - **Finished goals** stay in the pane, green, on the day they were finished, then leave it. They stay in the log, the summaries and `/track done-list`.
 - **Two sessions at once.** Each change re-reads the files before writing, so one session doesn't wipe another's goals. Every open pane picks up changes from other sessions within a few seconds. In the rare case two sessions write in the same instant, one log line can be lost.
 
@@ -177,6 +194,10 @@ Run `/plugin`, open **northstar**, and set:
 | `workWeek` | `sun-thu` | Working days for `yesterday` and `week` (`sun-thu` or `mon-fri`) |
 | `autoUpdate` | on | Claude may switch focus and tick sub-tasks on its own from the conversation |
 | `dispatch` | `agents` | How `/northstar:work` runs each goal: `agents` (lighter) or `workflow` (more thorough, uses more agents) |
+| `taskSource` | `none` | Where `/northstar:pull` fetches your tasks: `none`, `jira`, `github`, `linear` or `other` |
+| `taskQuery` | empty | Which tasks, in plain words (for `other`, also which tracker). Empty uses the source's default |
+| `autoPull` | `false` | Pull once on your first prompt of the day; the card still waits for your press |
+| `parkDays` | `3` | Working days without a change before an open goal moves to Parked |
 
 The pane docks beside the chat in the fullscreen layout on a terminal at least 110 columns wide. To have that in every session, with no flag to remember, add this to `~/.claude/settings.json`:
 

@@ -85,3 +85,11 @@ test('the brief lists ad-hoc work and a waiting card, and comes even with no ope
   expect(b).toContain('Grouping card waiting in the pane: "W" (1, 2)')
   expect(b).toContain('"did <short past-tense line>"')
 })
+
+test('a session without its own NOW asks Claude to pick one from the conversation', () => {
+  const s = build([{ kind: 'add', texts: ['A', 'B'], label: 'my-app' }, { kind: 'focus', goal: 1, label: 'my-app', session: 'other' }])
+  const b = goalsBrief({ state: s, label: 'my-app', today: s.goals[0]!.createdAt.slice(0, 10), session: 'me' }, { others: [1] })
+  expect(b).toContain('#1 A [my-app] (NOW in another session)')
+  expect(b).not.toContain('(NOW)')
+  expect(b).toContain('This session has no NOW yet')
+})

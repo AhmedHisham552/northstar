@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { applyOp, emptyState, glyph, isActive, labelKey, labelName, progressOf, visibleGoals } from './model'
+import { applyOp, emptyState, glyph, isActive, labelKey, otherTabs, labelName, progressOf, visibleGoals } from './model'
 import type { State } from './model'
 
 const AT = '2026-11-18T10:00:00.000Z'
@@ -149,14 +149,14 @@ test('rename a goal keeps its sub-tasks and details; rename a sub-task', () => {
 
 test('a goal from another label becomes Now under the label it was focused from', () => {
   let s = ok(applyOp(emptyState(), { kind: 'add', texts: ['A'], label: 'initiatives' }, AT)).state
-  s = ok(applyOp(s, { kind: 'focus', goal: 1, label: 'qoyod' }, AT)).state
-  expect(s.focus).toEqual({ qoyod: 1 })
+  s = ok(applyOp(s, { kind: 'focus', goal: 1, label: 'app' }, AT)).state
+  expect(s.focus).toEqual({ app: 1 })
 })
 
 test('Today collects ticks, finished goals and ad-hoc work, and starts fresh each day', () => {
   let s = seeded()
   s = ok(applyOp(s, { kind: 'tick', goal: 1, sub: 1 }, AT)).state
-  s = ok(applyOp(s, { kind: 'did', text: 'Slack status sync', label: 'qoyod' }, AT)).state
+  s = ok(applyOp(s, { kind: 'did', text: 'Slack status sync', label: 'app' }, AT)).state
   s = ok(applyOp(s, { kind: 'done', goal: 2 }, AT)).state
   expect(s.today!.items.map(i => i.ref ?? i.id)).toEqual(['1.1', 1, '#2'])
   s = ok(applyOp(s, { kind: 'tick', goal: 1, sub: 1 }, AT)).state // untick drops it again
@@ -179,13 +179,13 @@ test('undo removes a logged item, the newest by default, and drops a card that u
 })
 
 test('a goal card adds an open, focused goal only on accept, and stays gone once dismissed', () => {
-  let s = ok(applyOp(emptyState(), { kind: 'offer', title: 'Cash forecast spike', label: 'qoyod' }, AT)).state
+  let s = ok(applyOp(emptyState(), { kind: 'offer', title: 'Cash forecast spike', label: 'app' }, AT)).state
   expect(s.goals).toEqual([])
   const r = ok(applyOp(s, { kind: 'accept' }, AT))
-  expect(r.state.goals[0]).toMatchObject({ id: 1, text: 'Cash forecast spike', label: 'qoyod', doneAt: null })
-  expect(r.state.focus.qoyod).toBe(1)
+  expect(r.state.goals[0]).toMatchObject({ id: 1, text: 'Cash forecast spike', label: 'app', doneAt: null })
+  expect(r.state.focus.app).toBe(1)
   expect(r.state.today!.offer).toBeUndefined()
-  expect(applyOp(r.state, { kind: 'offer', title: 'cash forecast spike', label: 'qoyod' }, AT)).toEqual({ error: 'that goal is already open' })
+  expect(applyOp(r.state, { kind: 'offer', title: 'cash forecast spike', label: 'app' }, AT)).toEqual({ error: 'that goal is already open' })
   s = ok(applyOp(s, { kind: 'dismiss', card: 'offer' }, AT)).state
   expect(s.goals).toEqual([])
   expect(applyOp(s, { kind: 'offer', title: 'Cash forecast spike', label: null }, AT)).toEqual({ error: 'that goal suggestion was dismissed earlier' })
@@ -193,7 +193,7 @@ test('a goal card adds an open, focused goal only on accept, and stays gone once
 
 test('a grouping card files ad-hoc items under a finished goal, or is dismissed for good', () => {
   let s = emptyState()
-  for (const text of ['rename', 'move', 'sub-tasks fix', 'Slack sync']) s = ok(applyOp(s, { kind: 'did', text, label: 'qoyod' }, AT)).state
+  for (const text of ['rename', 'move', 'sub-tasks fix', 'Slack sync']) s = ok(applyOp(s, { kind: 'did', text, label: 'app' }, AT)).state
   expect(applyOp(s, { kind: 'group', title: 'X', ids: [1, 9] }, AT)).toEqual({ error: 'no ad-hoc item 9 today' })
   expect(applyOp(s, { kind: 'accept' }, AT)).toEqual({ error: 'nothing to accept' })
   s = ok(applyOp(s, { kind: 'group', title: 'Northstar', ids: [1, 2] }, AT)).state
@@ -201,8 +201,23 @@ test('a grouping card files ad-hoc items under a finished goal, or is dismissed 
   expect(applyOp(s, { kind: 'group', title: 'Again', ids: [2, 1] }, AT)).toEqual({ error: 'that grouping was dismissed earlier' })
   s = ok(applyOp(s, { kind: 'group', title: 'Northstar', ids: [1, 2, 3] }, AT)).state
   const r = ok(applyOp(s, { kind: 'accept' }, AT))
-  expect(r.state.goals[0]).toMatchObject({ id: 1, text: 'Northstar', label: 'qoyod', doneAt: AT, subs: [{ text: 'rename', done: true }, { text: 'move', done: true }, { text: 'sub-tasks fix', done: true }] })
+  expect(r.state.goals[0]).toMatchObject({ id: 1, text: 'Northstar', label: 'app', doneAt: AT, subs: [{ text: 'rename', done: true }, { text: 'move', done: true }, { text: 'sub-tasks fix', done: true }] })
   expect(r.state.today!.items.map(i => i.ref ?? i.id)).toEqual([4, '#1'])
   expect(r.state.today!.suggest).toBeUndefined()
   expect(r.events.map(e => e.type)).toEqual(['goal.add', 'sub.add', 'sub.add', 'sub.add', 'sub.done', 'sub.done', 'sub.done', 'adhoc.group', 'goal.done'])
+})
+
+test('sessions keep their own NOW; a new one starts with none; leaving drops it', () => {
+  let s = ok(applyOp(emptyState(), { kind: 'add', texts: ['A', 'B'], label: 'work' }, AT)).state
+  s = ok(applyOp(s, { kind: 'focus', goal: 1, label: 'work', session: 'x' }, AT)).state
+  s = ok(applyOp(s, { kind: 'focus', goal: 2, label: 'work', session: 'y' }, AT)).state
+  expect(s.sessions).toEqual({ x: { goal: 1, at: AT }, y: { goal: 2, at: AT } })
+  expect(otherTabs(s, 'x', Date.parse(AT))).toEqual([2])
+  s = ok(applyOp(s, { kind: 'alive', session: 'z', label: 'work' }, AT)).state
+  expect(s.sessions!.z!.goal).toBe(null)
+  s = ok(applyOp(s, { kind: 'focus', goal: null, label: 'work', session: 'y' }, AT)).state
+  expect(s.sessions!.y!.goal).toBe(null)
+  s = ok(applyOp(s, { kind: 'leave', session: 'z' }, AT)).state
+  expect(Object.keys(s.sessions!)).toEqual(['x', 'y'])
+  expect(otherTabs(s, 'x', Date.parse(AT) + 5 * 3600 * 1000)).toEqual([])
 })

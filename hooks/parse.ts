@@ -9,6 +9,7 @@ export type Cmd =
   | { kind: 'show'; label: string }
   | { kind: 'doneList' }
   | { kind: 'work'; items: WorkItem[]; mode?: Dispatch }
+  | { kind: 'pullHow' }
   | { kind: 'help' }
 
 export type Dispatch = 'agents' | 'workflow'
@@ -105,6 +106,34 @@ export function parse(args: string): Cmd {
       const rest = args.trim().slice(5).trim().split(/\s+/).filter(Boolean)
       const label = rest[0]?.startsWith('@') ? toLabel(rest.shift()!) : '@here'
       return rest.length ? op({ kind: 'offer', title: rest.join(' '), label }) : HELP
+    }
+    case 'wait': {
+      // `wait 31.2 events from product`: blocked on someone else.
+      const on = words.slice(2).join(' ')
+      if (!on) return HELP
+      return dotted ? op({ kind: 'wait', goal: Number(dotted[1]), sub: Number(dotted[2]), on }) : n ? op({ kind: 'wait', goal: n, on }) : HELP
+    }
+    case 'unwait':
+      return words.length !== 2 ? HELP : dotted ? op({ kind: 'unwait', goal: Number(dotted[1]), sub: Number(dotted[2]) }) : n ? op({ kind: 'unwait', goal: n }) : HELP
+    case 'up':
+    case 'down':
+    case 'top':
+      return words.length !== 2 ? HELP : dotted ? op({ kind: 'order', goal: Number(dotted[1]), sub: Number(dotted[2]), dir: cmd as 'up' }) : n ? op({ kind: 'order', goal: n, dir: cmd as 'up' }) : HELP
+    case 'pick':
+      return words.length === 2 ? op({ kind: 'pick', key: a }) : HELP
+    case 'pull': {
+      // Bare `pull` asks how; Claude answers `pull Jira: PROJ-1 Title => 32; PROJ-2 Title => new; PROJ-3 Epic => link 32`.
+      const raw = args.trim().slice(4).trim()
+      if (!raw) return { kind: 'pullHow' }
+      const m = raw.match(/^([^:]+):\s*(.+)$/s)
+      if (!m) return HELP
+      const items: { key: string; text: string; goal: number | null; link?: boolean }[] = []
+      for (const part of split(m[2]!)) {
+        const x = part.match(/^(\S+)\s+(.+?)\s*=>\s*(link\s+)?(#?\d+|new)$/i)
+        if (!x || (x[3] && /new/i.test(x[4]!))) return HELP
+        items.push({ key: x[1]!, text: x[2]!, goal: /new/i.test(x[4]!) ? null : goalNo(x[4]!), ...(x[3] ? { link: true } : {}) })
+      }
+      return items.length ? op({ kind: 'pull', source: m[1]!.trim(), label: '@here', items }) : HELP
     }
     case 'undo':
       return words.length === 1 ? op({ kind: 'undo' }) : words.length === 2 && /^\d+$/.test(a) ? op({ kind: 'undo', id: Number(a) }) : HELP

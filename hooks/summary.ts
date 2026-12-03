@@ -1,5 +1,5 @@
-import { glyph, labelKey } from './model'
-import type { Event } from './model'
+import { glyph, labelKey, workDaysBetween, workdays } from './model'
+import type { Event, WorkWeek } from './model'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -18,10 +18,10 @@ export function localIso(d: Date): string {
 const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 
-export type WorkWeek = 'sun-thu' | 'mon-fri'
+export type { WorkWeek }
 export type Range = { from: Date; to: Date; title: string }
 
-const workdays = (w: WorkWeek) => (w === 'mon-fri' ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4])
+
 
 export function periodRange(kind: 'yesterday' | 'today' | 'week', now: Date, workWeek: WorkWeek): Range {
   const today = midnight(now)
@@ -45,7 +45,8 @@ export function dayRange(from: string, to: string): Range {
   return { from: a!, to: addDays(b!, 1), title: `${fmtDay(a!)} – ${fmtDay(b!)}` }
 }
 
-type Replayed = { text: string; label: string | null; manual: number; done: boolean; subs: Map<number, { text: string; done: boolean }> }
+type Wait = { on: string; since: string }
+type Replayed = { text: string; label: string | null; manual: number; done: boolean; lastAt: string; wait?: Wait; subs: Map<number, { text: string; done: boolean; wait?: Wait }> }
 
 function replay(events: Event[]) {
   const goals = new Map<number, Replayed>()
@@ -53,11 +54,12 @@ function replay(events: Event[]) {
   for (const e of events) {
     let g = goals.get(e.goal)
     if (e.type === 'goal.add' || (!g && e.goal > 0 && e.type !== 'goal.remove')) {
-      g = { text: e.type === 'goal.add' ? e.text : `#${e.goal}`, label: e.label, manual: 0, done: false, subs: new Map() }
+      g = { text: e.type === 'goal.add' ? e.text : `#${e.goal}`, label: e.label, manual: 0, done: false, lastAt: e.at, subs: new Map() }
       goals.set(e.goal, g)
     }
     if (!g) continue
-    if (e.type.startsWith('goal.')) g.text = e.text
+    g.lastAt = e.at
+    if (e.type.startsWith('goal.')) g.text = e.key ? `${e.text} (${e.key})` : e.text
     g.label = e.label
     switch (e.type) {
       case 'goal.progress': g.manual = e.to ?? g.manual; break
@@ -66,8 +68,16 @@ function replay(events: Event[]) {
       case 'goal.remove': goals.delete(e.goal); break
       case 'goal.focus': focus.set(labelKey(e.label), e.goal); break
       case 'sub.add': g.subs.set(e.sub!, { text: e.text, done: false }); break
-      case 'sub.done': case 'sub.undone': { const s = g.subs.get(e.sub!); if (s) s.done = e.type === 'sub.done'; break }
+      case 'sub.done': case 'sub.undone': { const s = g.subs.get(e.sub!); if (s) { s.done = e.type === 'sub.done'; if (s.done) delete s.wait } break }
+      case 'sub.wait': case 'sub.unwait': { const s = g.subs.get(e.sub!); if (s) s.wait = e.type === 'sub.wait' ? { on: e.note ?? '', since: e.at } : undefined; break }
+      case 'goal.wait': g.wait = { on: e.note ?? '', since: e.at }; break
+      case 'goal.unwait': g.wait = undefined; break
       case 'sub.remove': g.subs.delete(e.sub!); break
+      case 'sub.renumber': {
+        const to = new Map((e.note ?? '').split(',').map(p => p.split(':').map(Number) as [number, number]))
+        g.subs = new Map([...g.subs].map(([k, v]) => [to.get(k) ?? k, v] as [number, typeof v]).sort((a, b) => a[0] - b[0]))
+        break
+      }
       case 'sub.rename': { const s = g.subs.get(e.sub!); if (s) s.text = e.text; break }
     }
   }
@@ -90,7 +100,9 @@ function render(sections: [string, Line[]][]): string[] {
   return out
 }
 
-export function summarize(events: Event[], from: Date, to: Date, title: string, byLabel: boolean): string {
+export type Park = { days: number; workWeek: WorkWeek }
+
+export function summarize(events: Event[], from: Date, to: Date, title: string, byLabel: boolean, park: Park = { days: 3, workWeek: 'sun-thu' }): string {
   const t = (e: Event) => Date.parse(e.at)
   const inRange = events.filter(e => t(e) >= from.getTime() && t(e) < to.getTime())
   if (!inRange.length) return `Nothing logged for ${title}.`
@@ -127,12 +139,27 @@ export function summarize(events: Event[], from: Date, to: Date, title: string, 
 
   const moved: Line[] = []
   const still: Line[] = []
+  const waiting: Line[] = []
+  const parked: Line[] = []
+  const lastDay = localDay(new Date(to.getTime() - 1))
+  const days = (at: string) => workDaysBetween(at, lastDay, park.workWeek)
   for (const [id, g] of [...end.goals.entries()].sort((a, b) => a[0] - b[0])) {
     if (g.done) continue
+    // Blockers show under WAITING; goals with nothing to do next under PARKED, both out of STILL OPEN.
+    const open = [...g.subs.entries()].filter(([, s]) => !s.done)
+    if (g.wait) waiting.push({ label: g.label, text: `• #${id} ${g.text}`, note: `on ${g.wait.on}, ${days(g.wait.since)}d` })
+    for (const [n, s] of open) if (s.wait) waiting.push({ label: g.label, text: `• ${id}.${n} ${s.text}`, note: `on ${s.wait.on}, ${days(s.wait.since)}d` })
+    const blocked = !!g.wait || (open.length > 0 && open.every(([, s]) => s.wait))
+    if (blocked) continue
     const before = start.goals.get(id)
     const a = before ? pct(before) : 0
     const b = pct(g)
     if (grouped.has(id)) continue
+    const idle = days(g.lastAt)
+    if ((g.subs.size && !open.length) || idle >= park.days) {
+      parked.push({ label: g.label, text: `• #${id} ${g.text}`, note: g.subs.size && !open.length ? `no next step, ${idle}d` : `untouched for ${idle}d` })
+      continue
+    }
     if (touched.has(id) && b > a) {
       const note = inRange.filter(e => e.goal === id && e.type === 'goal.progress' && e.note).map(e => e.note).join('; ')
       moved.push({ label: g.label, text: `${glyph(a)}→${glyph(b)} ${g.text}  ${before ? amount(before) : '0%'} → ${amount(g)}`, ...(note ? { note } : {}) })
@@ -140,7 +167,7 @@ export function summarize(events: Event[], from: Date, to: Date, title: string, 
   }
 
   const sections = (keep: (l: Line) => boolean): [string, Line[]][] =>
-    ([['DONE', done.filter(keep)], ['MOVED', moved.filter(keep)], ['STILL OPEN', still.filter(keep)]] as [string, Line[]][]).filter(([, l]) => l.length)
+    ([['DONE', done.filter(keep)], ['MOVED', moved.filter(keep)], ['STILL OPEN', still.filter(keep)], ['WAITING', waiting.filter(keep)], ['PARKED', parked.filter(keep)]] as [string, Line[]][]).filter(([, l]) => l.length)
 
   if (!byLabel) return [title, ...render([['PLANNED', planned], ...sections(() => true)])].join('\n')
   const labels = [...new Set([...done, ...moved, ...still].map(l => l.label))].sort((x, y) => (x === null ? 1 : y === null ? -1 : x.localeCompare(y)))
