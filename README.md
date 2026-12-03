@@ -15,15 +15,17 @@ https://github.com/user-attachments/assets/9fbbdf9f-567a-44c9-a817-db1280c7b6c0
 
 
 ```
-✦ Northstar · Goals        0/4
+✦ Northstar · Goals     ⇅  0/7
 ──────────────────────────────
-Now                        2/4
+Working on                 2/4
 ━━━━━━━━━━━━━━━───────────────
-◑ #3 Ship onboarding guide
+▶ #3 Ship onboarding guide
   ✓ 3.1 Outline
   ✓ 3.2 First draft
   ○ 3.3 Screenshots
   ○ 3.4 Review
+◑ #5 Pricing page          1/2
+  ○ 5.2 Copy review
 
 my-app
 ○ #6 Fix flaky login test
@@ -37,9 +39,18 @@ General
 ✓ 3.2 First draft
 · 8 Rewrote the Slack update
 ✓ 3.1 Outline
+
+▾ Parked                     1
+  ◔ #4 Migrate billing        5d
+    ⏸ 4.2 Vendor contract
+      waiting on legal
 ```
 
+▶ is this session's goal; #5 is what another open tab is on. Parked goals went quiet: waiting on someone, out of next steps, or idle.
+
 ## Quick start
+
+Needs a Claude Code build with plugin panes; tested on 2.1.335. On an older build the plugin installs but no pane appears, so update Claude Code first.
 
 ```
 /plugin install northstar --marketplace AhmedHisham552/northstar

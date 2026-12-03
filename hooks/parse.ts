@@ -122,7 +122,7 @@ export function parse(args: string): Cmd {
     case 'pick':
       return words.length === 2 ? op({ kind: 'pick', key: a }) : HELP
     case 'pull': {
-      // Bare `pull` asks how; Claude answers `pull Jira: QYDDEV-1 Title => 32; QYDDEV-2 Title => new; QYDDEV-3 Epic => link 32`.
+      // Bare `pull` asks how; Claude answers `pull Jira: PROJ-1 Title => 32; PROJ-2 Title => new; PROJ-3 Epic => link 32`.
       const raw = args.trim().slice(4).trim()
       if (!raw) return { kind: 'pullHow' }
       const m = raw.match(/^([^:]+):\s*(.+)$/s)

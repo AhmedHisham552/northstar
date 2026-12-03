@@ -57,47 +57,47 @@ test('goals park when waiting, with no next step, or idle; Now and touched goals
 })
 
 test('a pull card leaves out tracked keys, toggles rows, and Add files the ticked ones', () => {
-  let s = build([{ kind: 'add', texts: ['Cash Forecasting', 'Platform'], label: 'qoyod' }, { kind: 'sub', goal: 2, texts: ['Events'] }])
-  s.goals[1]!.subs[0]!.key = 'QYDDEV-1'
+  let s = build([{ kind: 'add', texts: ['Cash Forecasting', 'Platform'], label: 'my-app' }, { kind: 'sub', goal: 2, texts: ['Events'] }])
+  s.goals[1]!.subs[0]!.key = 'PROJ-1'
   const items = [
-    { key: 'qyddev-1', text: 'Already here', goal: 2 },
-    { key: 'QYDDEV-2', text: 'Forecast model', goal: 1 },
-    { key: 'QYDDEV-3', text: 'Spare refunds', goal: null },
-    { key: 'QYDDEV-4', text: 'Gone goal', goal: 99 },
+    { key: 'proj-1', text: 'Already here', goal: 2 },
+    { key: 'PROJ-2', text: 'Forecast model', goal: 1 },
+    { key: 'PROJ-3', text: 'Spare refunds', goal: null },
+    { key: 'PROJ-4', text: 'Gone goal', goal: 99 },
   ]
-  s = build([{ kind: 'pull', source: 'Jira', label: 'qoyod', items }], AT, s)
-  expect(s.pull!.items.map(i => [i.key, i.goal])).toEqual([['QYDDEV-2', 1], ['QYDDEV-3', null], ['QYDDEV-4', null]])
-  s = build([{ kind: 'pick', key: 'qyddev-4' }], AT, s)
+  s = build([{ kind: 'pull', source: 'Jira', label: 'my-app', items }], AT, s)
+  expect(s.pull!.items.map(i => [i.key, i.goal])).toEqual([['PROJ-2', 1], ['PROJ-3', null], ['PROJ-4', null]])
+  s = build([{ kind: 'pick', key: 'proj-4' }], AT, s)
   expect(s.pull!.items[2]!.skip).toBe(true)
   const r = applyOp(s, { kind: 'accept' }, AT) // yes with only the pull card up
   if ('error' in r) throw new Error(r.error)
   expect(r.state.pull).toBeUndefined()
-  expect(r.state.goals[0]!.subs).toEqual([{ id: 1, text: 'Forecast model', done: false, key: 'QYDDEV-2' }])
-  expect(r.state.goals.at(-1)).toMatchObject({ text: 'Spare refunds', key: 'QYDDEV-3', label: 'qoyod' })
-  expect(r.state.goals.some(g => g.key === 'QYDDEV-4')).toBe(false)
-  expect(err(r.state, { kind: 'pull', source: 'Jira', label: null, items: [{ key: 'QYDDEV-2', text: 'x', goal: null }] })).toBe('nothing new from Jira: every task is already in your goals')
+  expect(r.state.goals[0]!.subs).toEqual([{ id: 1, text: 'Forecast model', done: false, key: 'PROJ-2' }])
+  expect(r.state.goals.at(-1)).toMatchObject({ text: 'Spare refunds', key: 'PROJ-3', label: 'my-app' })
+  expect(r.state.goals.some(g => g.key === 'PROJ-4')).toBe(false)
+  expect(err(r.state, { kind: 'pull', source: 'Jira', label: null, items: [{ key: 'PROJ-2', text: 'x', goal: null }] })).toBe('nothing new from Jira: every task is already in your goals')
   const gone = build([{ kind: 'dismiss', card: 'pull' }], AT, s)
   expect(gone.pull).toBeUndefined()
 })
 
 test('a link row sets the goal key instead of adding work, and summaries show it', () => {
-  let s = build([{ kind: 'add', texts: ['Internal apps', 'Keyed'], label: 'qoyod' }], AT)
-  s.goals[1]!.key = 'QYDDEV-9'
+  let s = build([{ kind: 'add', texts: ['Internal apps', 'Keyed'], label: 'my-app' }], AT)
+  s.goals[1]!.key = 'PROJ-9'
   const items = [
-    { key: 'QYDDEV-30', text: 'Developer Platform', goal: 1, link: true },
-    { key: 'QYDDEV-31', text: 'Other epic', goal: 2, link: true }, // goal 2 already has a key
-    { key: 'QYDDEV-32', text: 'Webhooks story', goal: 1 },
+    { key: 'PROJ-30', text: 'Developer Platform', goal: 1, link: true },
+    { key: 'PROJ-31', text: 'Other epic', goal: 2, link: true }, // goal 2 already has a key
+    { key: 'PROJ-32', text: 'Webhooks story', goal: 1 },
   ]
-  s = build([{ kind: 'pull', source: 'Jira', label: 'qoyod', items }], AT, s)
-  expect(s.pull!.items.map(i => i.key)).toEqual(['QYDDEV-30', 'QYDDEV-32'])
+  s = build([{ kind: 'pull', source: 'Jira', label: 'my-app', items }], AT, s)
+  expect(s.pull!.items.map(i => i.key)).toEqual(['PROJ-30', 'PROJ-32'])
   const r = applyOp(s, { kind: 'accept' }, AT)
   if ('error' in r) throw new Error(r.error)
-  expect(r.state.goals[0]!.key).toBe('QYDDEV-30')
-  expect(r.state.goals[0]!.subs.map(x => [x.text, x.key])).toEqual([['Webhooks story', 'QYDDEV-32']])
-  expect(r.events.find(e => e.type === 'goal.link')?.key).toBe('QYDDEV-30')
-  expect(summarize(r.events, new Date(2026, 10, 1), new Date(2026, 11, 1), 'Nov', false)).toContain('#1 Internal apps (QYDDEV-30)')
-  expect(parse('pull Jira: QYDDEV-30 Developer Platform => link 31')).toEqual({ kind: 'op', op: { kind: 'pull', source: 'Jira', label: '@here', items: [{ key: 'QYDDEV-30', text: 'Developer Platform', goal: 31, link: true }] } })
-  expect(parse('pull Jira: QYDDEV-30 Developer Platform => link new').kind).toBe('help')
+  expect(r.state.goals[0]!.key).toBe('PROJ-30')
+  expect(r.state.goals[0]!.subs.map(x => [x.text, x.key])).toEqual([['Webhooks story', 'PROJ-32']])
+  expect(r.events.find(e => e.type === 'goal.link')?.key).toBe('PROJ-30')
+  expect(summarize(r.events, new Date(2026, 10, 1), new Date(2026, 11, 1), 'Nov', false)).toContain('#1 Internal apps (PROJ-30)')
+  expect(parse('pull Jira: PROJ-30 Developer Platform => link 31')).toEqual({ kind: 'op', op: { kind: 'pull', source: 'Jira', label: '@here', items: [{ key: 'PROJ-30', text: 'Developer Platform', goal: 31, link: true }] } })
+  expect(parse('pull Jira: PROJ-30 Developer Platform => link new').kind).toBe('help')
 })
 
 test('wait, unwait, pick and pull parse; a bare pull asks how', () => {
@@ -105,11 +105,11 @@ test('wait, unwait, pick and pull parse; a bare pull asks how', () => {
   expect(parse('wait 31 legal')).toEqual({ kind: 'op', op: { kind: 'wait', goal: 31, on: 'legal' } })
   expect(parse('unwait 31.2')).toEqual({ kind: 'op', op: { kind: 'unwait', goal: 31, sub: 2 } })
   expect(parse('wait 31.2').kind).toBe('help')
-  expect(parse('pick QYDDEV-2')).toEqual({ kind: 'op', op: { kind: 'pick', key: 'QYDDEV-2' } })
+  expect(parse('pick PROJ-2')).toEqual({ kind: 'op', op: { kind: 'pick', key: 'PROJ-2' } })
   expect(parse('pull')).toEqual({ kind: 'pullHow' })
-  expect(parse('pull Jira: QYDDEV-2 Forecast model => 32; QYDDEV-3 Spare refunds => new')).toEqual({
+  expect(parse('pull Jira: PROJ-2 Forecast model => 32; PROJ-3 Spare refunds => new')).toEqual({
     kind: 'op',
-    op: { kind: 'pull', source: 'Jira', label: '@here', items: [{ key: 'QYDDEV-2', text: 'Forecast model', goal: 32 }, { key: 'QYDDEV-3', text: 'Spare refunds', goal: null }] },
+    op: { kind: 'pull', source: 'Jira', label: '@here', items: [{ key: 'PROJ-2', text: 'Forecast model', goal: 32 }, { key: 'PROJ-3', text: 'Spare refunds', goal: null }] },
   })
   expect(parse('pull Jira: no arrow here').kind).toBe('help')
 })
@@ -117,11 +117,11 @@ test('wait, unwait, pick and pull parse; a bare pull asks how', () => {
 test('the brief lists parked goals, waits and keys, and asks for the nudge and the pull once', () => {
   let s = build([{ kind: 'add', texts: ['Platform'], label: null }, { kind: 'sub', goal: 1, texts: ['Events'] }], at('2026-11-10'))
   s = build([{ kind: 'wait', goal: 1, sub: 1, on: 'product' }], at('2026-11-10'), s)
-  s.goals[0]!.subs[0]!.key = 'QYDDEV-9'
-  const v = { state: s, label: 'qoyod', today: DAY, collapsed: [] }
+  s.goals[0]!.subs[0]!.key = 'PROJ-9'
+  const v = { state: s, label: 'my-app', today: DAY, collapsed: [] }
   const parked = parkedGoals(s, [], DAY, 3, 'sun-thu')
   const b = goalsBrief(v, { parked, nudge: true, pull: true })
-  expect(b).toContain('1.1 [ ] QYDDEV-9 Events (waiting on product since 2026-11-10)')
+  expect(b).toContain('1.1 [ ] PROJ-9 Events (waiting on product since 2026-11-10)')
   expect(b).toContain('Parked goals (nothing to do next):\n  #1 Platform: waiting, 6 working days since the last change')
   expect(b).toContain('end this reply with one short line naming the parked goals')
   expect(b).toContain('call update_goals with "pull"')
@@ -153,7 +153,7 @@ const PANE = (surface: 'terminal' | 'desktop') =>
     plugin: 'northstar', surface, component: 'Pane', requestId: 'northstar',
     props: { title: 'Northstar', isFocused: false, bodyColumns: 36, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
   }) as const
-const view = (s: State) => ({ value: { value: { state: s, label: 'qoyod', today: DAY, collapsed: [] }, version: 1 } })
+const view = (s: State) => ({ value: { value: { state: s, label: 'my-app', today: DAY, collapsed: [] }, version: 1 } })
 type Found = { text?: string; label?: string; props?: { label?: string } }
 type Finder = { find: (q: object) => Promise<Found | undefined> }
 const text = async (ui: Finder, re: RegExp) => (await ui.find({ type: 'Text', text: re }))?.text
@@ -163,10 +163,10 @@ const button = async (ui: Finder, key: string) => {
 }
 
 test('the pane shows Parked last with days and waits, and the pull card with its picks', async ($, on) => {
-  let s = build([{ kind: 'add', texts: ['Cash Forecasting', 'Platform', 'Pricing page'], label: 'qoyod' }, { kind: 'sub', goal: 2, texts: ['Events'] }, { kind: 'sub', goal: 3, texts: ['Draft', 'Ship'] }], at('2026-11-10'))
-  s = build([{ kind: 'wait', goal: 2, sub: 1, on: 'events from product' }, { kind: 'tick', goal: 3, sub: 1 }, { kind: 'rm', goal: 3, sub: 2 }, { kind: 'did', text: 'Reviewed', label: 'qoyod' }], at('2026-11-10'), s)
-  s = build([{ kind: 'focus', goal: 1, label: 'qoyod' }, { kind: 'did', text: 'Reviewed MR', label: 'qoyod' }], AT, s)
-  s = build([{ kind: 'pull', source: 'Jira', label: 'qoyod', items: [{ key: 'QYDDEV-2', text: 'Forecast model', goal: 1 }, { key: 'QYDDEV-3', text: 'Spare refunds', goal: null }] }], AT, s)
+  let s = build([{ kind: 'add', texts: ['Cash Forecasting', 'Platform', 'Pricing page'], label: 'my-app' }, { kind: 'sub', goal: 2, texts: ['Events'] }, { kind: 'sub', goal: 3, texts: ['Draft', 'Ship'] }], at('2026-11-10'))
+  s = build([{ kind: 'wait', goal: 2, sub: 1, on: 'events from product' }, { kind: 'tick', goal: 3, sub: 1 }, { kind: 'rm', goal: 3, sub: 2 }, { kind: 'did', text: 'Reviewed', label: 'my-app' }], at('2026-11-10'), s)
+  s = build([{ kind: 'focus', goal: 1, label: 'my-app' }, { kind: 'did', text: 'Reviewed MR', label: 'my-app' }], AT, s)
+  s = build([{ kind: 'pull', source: 'Jira', label: 'my-app', items: [{ key: 'PROJ-2', text: 'Forecast model', goal: 1 }, { key: 'PROJ-3', text: 'Spare refunds', goal: null }] }], AT, s)
   on('state.get', () => view(s))
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount(PANE(surface))
@@ -177,8 +177,8 @@ test('the pane shows Parked last with days and waits, and the pull card with its
     expect(await button(ui, 'pn3')).toBe('add one')
     expect(await button(ui, 'g2')).toBeUndefined() // parked goals leave their label group
     expect(await text(ui, /Assigned to you · Jira/)).toBe('Assigned to you · Jira')
-    expect(await button(ui, 'pQYDDEV-2')).toMatch(/^\[✓\] QYDDEV-2  Forecast model +#1$/)
-    expect(await button(ui, 'pQYDDEV-3')).toMatch(/^\[✓\] QYDDEV-3  Spare refunds +new$/)
+    expect(await button(ui, 'pPROJ-2')).toMatch(/^\[✓\] PROJ-2  Forecast model +#1$/)
+    expect(await button(ui, 'pPROJ-3')).toMatch(/^\[✓\] PROJ-3  Spare refunds +new$/)
     expect(await button(ui, 'pullAdd')).toBe('[ Add 2 ]')
     expect(await button(ui, 'pullPass')).toBe('[ Dismiss ]')
     await ui.unmount()
@@ -199,8 +199,8 @@ test('options: no task source means pull explains how to turn it on', async ($, 
 
 test('options: with Jira, pull lists the steps, tracked keys and open goals, and marks today', { options: { taskSource: 'jira', taskQuery: 'assigned to me in the current sprint' } }, async ($, on) => {
   const files = new Map<string, string>()
-  const s = build([{ kind: 'add', texts: ['Platform'], label: 'qoyod' }, { kind: 'sub', goal: 1, texts: ['Events'] }])
-  s.goals[0]!.subs[0]!.key = 'QYDDEV-1'
+  const s = build([{ kind: 'add', texts: ['Platform'], label: 'my-app' }, { kind: 'sub', goal: 1, texts: ['Events'] }])
+  s.goals[0]!.subs[0]!.key = 'PROJ-1'
   files.set('/home/u/.northstar/goals.json', JSON.stringify(s))
   on('env.get', () => ({ value: '/home/u' }))
   on('fs.exists', (_, e) => ({ value: files.has(e.path) || [...files.keys()].some(k => k.startsWith(e.path + '/')) }))
@@ -211,14 +211,14 @@ test('options: with Jira, pull lists the steps, tracked keys and open goals, and
   const r = (await $.tool.call({ tool: 'mcp__northstar__update_goals', command: 'pull' } as never)) as unknown as { result?: string }
   expect(r.result).toContain('Pull my assigned tasks from Jira.')
   expect(r.result).toContain('Fetch assigned to me in the current sprint, using the Atlassian (Jira) tools')
-  expect(r.result).toContain('Leave out tasks already tracked: QYDDEV-1.')
+  expect(r.result).toContain('Leave out tasks already tracked: PROJ-1.')
   expect(r.result).toContain('#1 Platform (Events)')
   expect(r.result).toContain('"pull Jira: KEY Short title => <goal number or new>')
   expect(JSON.parse(files.get('/home/u/.northstar/goals.json')!).pulled).toBe(DAY)
 })
 
 test('up, down and top move sub-tasks within their goal and goals within their list', () => {
-  let s = build([{ kind: 'add', texts: ['A', 'B', 'C'], label: 'qoyod' }, { kind: 'sub', goal: 1, texts: ['x', 'y', 'z'] }], AT)
+  let s = build([{ kind: 'add', texts: ['A', 'B', 'C'], label: 'my-app' }, { kind: 'sub', goal: 1, texts: ['x', 'y', 'z'] }], AT)
   s = build([{ kind: 'order', goal: 1, sub: 3, dir: 'top' }, { kind: 'order', goal: 1, sub: 2, dir: 'down' }], AT, s)
   expect(s.goals[0]!.subs.map(x => `${x.id} ${x.text}`)).toEqual(['1 z', '2 y', '3 x']) // numbers follow the order
   s = build([{ kind: 'start', goal: 1, sub: 3 }, { kind: 'order', goal: 1, sub: 3, dir: 'top' }], AT, s)
@@ -244,8 +244,8 @@ test('up, down and top move sub-tasks within their goal and goals within their l
 })
 
 test('the ⇅ toggle shows arrows on rows instead of making them clickable', async ($, on) => {
-  let s = build([{ kind: 'add', texts: ['Now goal', 'Second', 'Third'], label: 'qoyod' }, { kind: 'sub', goal: 1, texts: ['x', 'y'] }, { kind: 'focus', goal: 1, label: 'qoyod' }], AT)
-  on('state.get', () => ({ value: { value: { state: s, label: 'qoyod', today: DAY, collapsed: ['§order'] }, version: 1 } }))
+  let s = build([{ kind: 'add', texts: ['Now goal', 'Second', 'Third'], label: 'my-app' }, { kind: 'sub', goal: 1, texts: ['x', 'y'] }, { kind: 'focus', goal: 1, label: 'my-app' }], AT)
+  on('state.get', () => ({ value: { value: { state: s, label: 'my-app', today: DAY, collapsed: ['§order'] }, version: 1 } }))
   const ui = await $.ui.mount(PANE('terminal'))
   expect(await button(ui, 'order')).toBe('⇅ done')
   expect(await button(ui, 'up1.1')).toBeUndefined() // first sub-task can't go up

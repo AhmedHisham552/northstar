@@ -1,4 +1,4 @@
-// wait: blocked on someone else, with what it waits for. key: the tracker id it was pulled from ('QYDDEV-20760').
+// wait: blocked on someone else, with what it waits for. key: the tracker id it was pulled from ('PROJ-20760').
 export type Wait = { on: string; since: string }
 export type Sub = { id: number; text: string; done: boolean; wait?: Wait; key?: string }
 export type Goal = {

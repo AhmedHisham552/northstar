@@ -69,7 +69,7 @@ export function goalsBrief(v: Shown, x: BriefExtra = {}): string {
     '- When 3 or more ad-hoc items logged today share one topic, call "group <short title>: <ids>" once. It shows a card in the pane; do not mention it in your reply, and never repeat a grouping that was dismissed.',
     '- When the user starts clearly multi-step work (several turns or sub-tasks) that matches no open goal, call "offer <short title>" once. It shows a card in the pane for the user to add; do not mention it in your reply, skip quick questions and one-off fixes, and never repeat a dismissed suggestion.',
     '- When the user says a listed goal or sub-task is blocked on someone else, call "wait <n>.<m> <what it waits for>" (or "wait <n> ..."); when it is unblocked, "unwait <n>.<m>".',
-    '- When you tick or finish something that has a tracker key (like QYDDEV-123), ask the user once whether to move that ticket too; never change the tracker on your own.',
+    '- When you tick or finish something that has a tracker key (like PROJ-123), ask the user once whether to move that ticket too; never change the tracker on your own.',
     '- Never add goals on your own; add one only when the user asks or adds the card.',
     ...(x.nudge && parked.length
       ? ['- Once today, now: end this reply with one short line naming the parked goals and asking for a next step for each (for a wait of 5 or more working days, ask whether to chase it). Do not bring them up again today.']
