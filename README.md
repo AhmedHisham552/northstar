@@ -11,7 +11,7 @@
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](https://docs.claude.com/en/docs/claude-code/plugins)
 
 
-https://github.com/user-attachments/assets/9fbbdf9f-567a-44c9-a817-db1280c7b6c0
+https://github.com/user-attachments/assets/7c61d209-8012-4883-b77c-3bebf6c7c2e4
 
 
 ```
