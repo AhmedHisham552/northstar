@@ -92,7 +92,7 @@ test('commands write goals.json and the month log, summaries add a post', async 
   on('store.get', () => ({ value: undefined }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: '/home/u/shop/.git\n', stderr: '' } }) as never)
   on('clock.now', () => ({ value: new Date(2026, 10, 18, 10).getTime() }))
-  on('command.register', () => ({ value: { command: 'track' } }))
+  on('command.register', () => ({ value: { command: 'ns' } }))
   on('tool.register', () => ({ value: {} }) as never)
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('model.complete', (_, e) => (prompts.push(String(e.prompt)), { value: { isAnswered: true, text: 'Today I ticked Read docs.' } }) as never)
@@ -104,12 +104,15 @@ test('commands write goals.json and the month log, summaries add a post', async 
   on('clock.every', () => ({ value: undefined }) as never)
 
   await $.session.start({ cwd: '/home/u/shop', surface: 'terminal', isInteractive: true })
-  const run = async (args: string) => ((await $.command.run({ command: 'track', args } as never)) as unknown as { text: string }).text
+  const run = async (args: string) => ((await $.command.run({ command: 'ns', args } as never)) as unknown as { text: string }).text
   await run('add @here Card research; Demo prep')
   await run('sub 1 Read docs; Pricing call')
   await run('tick 1.1 "quick win"')
   expect(await run('tick 9.9')).toBe('no goal #9')
   expect(await run('')).toContain('/northstar:work <n|n.m>')
+  // /northstar is the long name, /track the old one: both run the same command.
+  for (const command of ['northstar', 'track'])
+    expect(((await $.command.run({ command, args: 'tick 9.9' } as never)) as unknown as { text: string }).text).toBe('no goal #9')
 
   // Another session ticks 1.2: the next prompt here carries the fresh state.
   const other = JSON.parse(files.get('/home/u/.northstar/goals.json')!)
@@ -160,7 +163,7 @@ test('commands write goals.json and the month log, summaries add a post', async 
   await run(`move ${id} @here`)
   expect(JSON.parse(files.get('/home/u/.northstar/goals.json')!).goals.at(-1)).toMatchObject({ text: 'Smarter track add', detail: para, label: 'shop' })
 
-  // Ad-hoc work, grouped from the card with /track yes.
+  // Ad-hoc work, grouped from the card with /ns yes.
   for (const w of ['rename', 'move', 'sub-tasks fix']) expect(await run(`did ${w}`)).toBe(`logged today: ${w}`)
   expect(await run('group Northstar: 1, 2, 3')).toContain('Suggested in the pane')
   expect(await run('yes')).toMatch(/^grouped: #\d+ Northstar$/)
@@ -225,7 +228,7 @@ test('work in progress spins in the pane', async ($, on) => {
 })
 
 test('a summary draws framed with accent keys and a post', async ($, on) => {
-  const out = (text: string) => ({ plugin: 'northstar', surface: 'terminal', component: 'CommandOutput', props: { command: 'track', args: 'yesterday', text, isErrored: false } }) as never
+  const out = (text: string) => ({ plugin: 'northstar', surface: 'terminal', component: 'CommandOutput', props: { command: 'ns', args: 'yesterday', text, isErrored: false } }) as never
   const text = 'Tue 17 Nov\nPLANNED     2 goals open\nDONE        ✓ Draft (Ship docs)\n                sandbox next week\n\nPOST\nDrafted the docs.'
   const ui = await $.ui.mount(out(text))
   expect(await texts(ui, /^PLANNED/)).toBe('PLANNED     2 goals open')

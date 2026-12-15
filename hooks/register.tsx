@@ -31,7 +31,7 @@ async function spinTick($: Engine) {
   if (busy) await update($, frame, f => ((f ?? 0) + 1) % SPINNER.length)
 }
 
-// Spinners started with /track start are the user's and are left alone; Claude's stop after a quiet minute.
+// Spinners started with /ns start are the user's and are left alone; Claude's stop after a quiet minute.
 const IDLE_MS = 60_000
 const quiet = idle()
 
@@ -43,28 +43,32 @@ async function sweepIdle($: Engine, o: Opts) {
   }
 }
 
+// /ns and /northstar run the same command; /track is the pre-0.7 name, kept as an alias.
+// ponytail: drop 'track' in a later release.
+const NAMES = ['ns', 'northstar', 'track']
+
 export const HELP = [
-  '/track add [@label|@here] A; B   add goals (General by default)',
-  '/track sub <n> A; B              add sub-tasks to goal n',
-  '/track tick <n>.<m> ["note"]     tick / untick a sub-task',
-  '/track <n> <0-100> ["note"]      set progress (goals without sub-tasks)',
-  '/track done <n> ["note"]         mark goal n done',
-  '/track rm <n>[, <n>.<m> …]       remove goals and/or sub-tasks',
-  '/track focus <n> | focus off     set or clear this session\'s NOW goal',
-  '/track start <n|n.m> … | stop    mark work in progress (spins in the pane)',
-  '/track rename <n|n.m> <name>     rename a goal or sub-task',
-  '/track move <n>[, <n> …] @label  move goals to a label (@general, @here)',
-  '/track did <what you did>        log ad-hoc work under Today',
-  '/track undo [n]                  remove logged item n (default: the newest)',
-  '/track up | down | top <n|n.m>   reorder (or ⇅ in the pane)',
-  '/track wait <n|n.m> <on what>    mark it blocked on someone (⏸); unwait <n|n.m>',
-  '/track yes | no                  accept or dismiss the card in the pane',
-  '/northstar:pull                  bring in tasks assigned to you (Task source option)',
-  '/track @label                    open / close a label in the pane',
-  '/track yesterday | today | week  summary with a ready-to-post update',
-  '/track from YYYY-MM-DD to YYYY-MM-DD',
+  '/ns add [@label|@here] A; B   add goals (General by default)',
+  '/ns sub <n> A; B              add sub-tasks to goal n',
+  '/ns tick <n>.<m> ["note"]     tick / untick a sub-task',
+  '/ns <n> <0-100> ["note"]      set progress (goals without sub-tasks)',
+  '/ns done <n> ["note"]         mark goal n done',
+  '/ns rm <n>[, <n>.<m> …]       remove goals and/or sub-tasks',
+  '/ns focus <n> | focus off     set or clear this session\'s NOW goal',
+  '/ns start <n|n.m> … | stop    mark work in progress (spins in the pane)',
+  '/ns rename <n|n.m> <name>     rename a goal or sub-task',
+  '/ns move <n>[, <n> …] @label  move goals to a label (@general, @here)',
+  '/ns did <what you did>        log ad-hoc work under Today',
+  '/ns undo [n]                  remove logged item n (default: the newest)',
+  '/ns up | down | top <n|n.m>   reorder (or ⇅ in the pane)',
+  '/ns wait <n|n.m> <on what>    mark it blocked on someone (⏸); unwait <n|n.m>',
+  '/ns yes | no                  accept or dismiss the card in the pane',
+  '/northstar:pull               bring in tasks assigned to you (Task source option)',
+  '/ns @label                    open / close a label in the pane',
+  '/ns yesterday | today | week  summary with a ready-to-post update',
+  '/ns from YYYY-MM-DD to YYYY-MM-DD',
   '/northstar:work <n|n.m> … [workflow] align here, then dispatch agents or workflows',
-  '/track done-list                 finished goals',
+  '/ns done-list                 finished goals',
 ].join('\n')
 
 type Source = 'none' | 'jira' | 'github' | 'linear' | 'other'
@@ -139,7 +143,7 @@ async function now($: Engine) {
   return new Date(await $.clock.now())
 }
 
-// Labels start open; a header click or `/track @label` collapses and reopens one.
+// Labels start open; a header click or `/ns @label` collapses and reopens one.
 const toggled = (v: View, label: string): View => {
   const c = v.collapsed ?? []
   return { ...v, collapsed: c.includes(label) ? c.filter(x => x !== label) : [...c, label] }
@@ -193,13 +197,13 @@ async function change($: Engine, o: Opts, input: Op): Promise<string> {
   if (target.kind === 'focus' && target.goal === null) return `Focus cleared for ${labelKey(target.label)}.`
   if (target.kind === 'did') return `logged today: ${target.text}`
   if (target.kind === 'undo') return target.id === undefined ? 'Removed the newest logged item.' : `Removed logged item ${target.id}.`
-  if (target.kind === 'group') return `Suggested in the pane: group as "${target.title}" (/track yes or /track no)`
-  if (target.kind === 'offer') return `Suggested in the pane: track "${target.title}" as a goal (/track yes or /track no)`
+  if (target.kind === 'group') return `Suggested in the pane: group as "${target.title}" (/ns yes or /ns no)`
+  if (target.kind === 'offer') return `Suggested in the pane: track "${target.title}" as a goal (/ns yes or /ns no)`
   if (r.events.length === 1 && r.events[0]!.type === 'goal.add') return `goal add: #${r.events[0]!.goal} ${r.events[0]!.text}`
   if (target.kind === 'mark') return ''
   if (target.kind === 'pull') {
     const links = r.state.pull!.items.filter(i => i.link).length
-    return `Suggested in the pane: ${r.state.pull!.items.length - links} tasks${links ? ` and ${links} parent${links === 1 ? '' : 's'}` : ''} from ${target.source} (/track yes to add the ticked ones, /track no to dismiss)`
+    return `Suggested in the pane: ${r.state.pull!.items.length - links} tasks${links ? ` and ${links} parent${links === 1 ? '' : 's'}` : ''} from ${target.source} (/ns yes to add the ticked ones, /ns no to dismiss)`
   }
   if (target.kind === 'order') return `moved ${target.sub === undefined ? `#${target.goal}` : `${target.goal}.${target.sub}`} ${target.dir}`
   if (target.kind === 'pick') return `Toggled ${target.key} on the pull card.`
@@ -283,11 +287,14 @@ export const register: Register = (on, options) => {
     const state = await loadState(io, d)
     const session = await sessionId($)
     await update($, view, () => ({ state, label, today: at.slice(0, 10), collapsed: [], ...(session ? { session } : {}) }))
-    await $.command.register({ name: 'track', description: 'Northstar goals pane: add, sub-tasks, tick, focus, summaries (yesterday/today/week)' })
+    for (const name of NAMES) {
+      const description = name === 'track' ? 'Old name for /ns' : 'Northstar goals pane: add, sub-tasks, tick, focus, summaries (yesterday/today/week)'
+      await $.command.register({ name, description })
+    }
     await $.tool.register({
       name: 'update_goals',
       description:
-        "Read or change the user's goals pane, or get a summary. Takes one /track command line without the slash word, e.g. " +
+        "Read or change the user's goals pane, or get a summary. Takes one /ns command line without the slash word, e.g. " +
         '"add @here Write docs; Ship v2", "sub 3 Draft; Review", "tick 3.1 \\"note\\"", "3 60", "done 3", "focus 3", "rename 3 New name", "move 3 @work", "top 3.2", "up 4", "down 3.1", "did Rewrote the status sync", "offer Cash forecast spike", "group Northstar fixes: 3, 4, 5", "yesterday", "week", "from 2026-11-01 to 2026-11-15". ' +
         'A goal name over ' + TITLE_MAX + ' characters gets a short title, with the full text kept as its details. ' +
         'Use it when work you did completes a listed sub-task or moves a goal, or when the user asks about their goals or for a standup/weekly summary. Goal numbers are the #ids shown in the pane.',
@@ -322,16 +329,17 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('command.run', { command: 'track' }, async ($, e) => {
-    await $.ui.open({ id: PANE, title: 'Northstar', columns: 32, backgroundColor: 'transparent' })
-    const cmd = parse(e.args)
-    // A command can't start a turn; the plugin's /northstar:work skill does.
-    if (cmd.kind === 'work') {
-      const what = cmd.items.flatMap(i => (i.subs ? i.subs.map(x => `${i.goal}.${x}`) : [String(i.goal)]))
-      return { text: `Run /northstar:work ${what.join(' ')}${cmd.mode ? ` ${cmd.mode}` : ''} to start working on ${what.map(n => `#${n}`).join(', ')}.` }
-    }
-    return { text: await run($, o, cmd) }
-  })
+  for (const command of NAMES)
+    on('command.run', { command }, async ($, e) => {
+      await $.ui.open({ id: PANE, title: 'Northstar', columns: 32, backgroundColor: 'transparent' })
+      const cmd = parse(e.args)
+      // A command can't start a turn; the plugin's /northstar:work skill does.
+      if (cmd.kind === 'work') {
+        const what = cmd.items.flatMap(i => (i.subs ? i.subs.map(x => `${i.goal}.${x}`) : [String(i.goal)]))
+        return { text: `Run /northstar:work ${what.join(' ')}${cmd.mode ? ` ${cmd.mode}` : ''} to start working on ${what.map(n => `#${n}`).join(', ')}.` }
+      }
+      return { text: await run($, o, cmd) }
+    })
 
   on('tool.run', { tool: TOOL }, async ($, e) => {
     // The tool's arguments arrive on the event itself.
@@ -344,7 +352,7 @@ export const register: Register = (on, options) => {
     // Claude changed the tracker on its own: say so, with the way back for a focus switch.
     if (cmd.kind === 'op' && ['focus', 'tick', 'done', 'progress', 'did'].includes(cmd.op.kind) && !result.startsWith('no ')) {
       const prev = before?.state ? focused({ ...before, state: before.state })?.id : undefined
-      const undo = cmd.op.kind === 'focus' && prev && prev !== cmd.op.goal ? ` · /track focus ${prev} to undo` : ''
+      const undo = cmd.op.kind === 'focus' && prev && prev !== cmd.op.goal ? ` · /ns focus ${prev} to undo` : ''
       $.ui.toast(`Northstar: ${result.split('\n').at(-1)}${undo}`)
     }
     return { result } as never
@@ -376,11 +384,12 @@ export const register: Register = (on, options) => {
     })
   })
 
-  // A summary draws as a framed log and post; any other /track answer keeps the plain row.
-  on('ui.render', { component: 'CommandOutput', props: { command: 'track' } }, async ($, e, next) => {
-    if (e.props.isErrored || !e.props.text.includes('\n\nPOST\n')) return next(e)
-    return summaryTree($.ui.resolve(e) as never, e.props.text)
-  })
+  // A summary draws as a framed log and post; any other /ns answer keeps the plain row.
+  for (const command of NAMES)
+    on('ui.render', { component: 'CommandOutput', props: { command } }, async ($, e, next) => {
+      if (e.props.isErrored || !e.props.text.includes('\n\nPOST\n')) return next(e)
+      return summaryTree($.ui.resolve(e) as never, e.props.text)
+    })
 
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     const v = await read($, view)

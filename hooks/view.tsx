@@ -196,7 +196,7 @@ function parkedTree(ui: Els, v: Shown, width: number, act: Act) {
             {why === 'no next step' && (
               <Box>
                 <Text color={WAIT}>      no next step · </Text>
-                <Button key={`pn${g.id}`} plain onPress={() => act.fill(`/track sub ${g.id} `)}><Text color={ACCENT}>add one</Text></Button>
+                <Button key={`pn${g.id}`} plain onPress={() => act.fill(`/ns sub ${g.id} `)}><Text color={ACCENT}>add one</Text></Button>
               </Box>
             )}
           </Box>
@@ -289,7 +289,7 @@ export function paneTree(ui: Els, v: Shown, width: number, base: Act) {
         {offerCard(ui, v, width, act)}
         {pullCard(ui, v, width, act)}
         <Text color="subtle">No goals yet.</Text>
-        <Text color="subtle">/track add &lt;text&gt;</Text>
+        <Text color="subtle">/ns add &lt;text&gt;</Text>
         <Text> </Text>
         {todayTree(ui, v, width, act)}
       </Box>
