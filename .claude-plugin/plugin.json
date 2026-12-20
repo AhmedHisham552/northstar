@@ -1,6 +1,6 @@
 {
   "name": "northstar",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Northstar: a goals pane for Claude Code (/ns): focus, sub-tasks, labels per repo, and standup/weekly summaries from a change log",
   "license": "MIT",
   "types": "./types/index.d.ts",

@@ -64,10 +64,6 @@ Answer `y` to add the marketplace, then pick **user** scope so the pane is there
 /ns focus 1
 ```
 
-### Upgrading from 0.6 or earlier
-
-The command was `/track` before 0.7. It is now `/ns`, or `/northstar` in full; the words after it are unchanged, so `/track tick 3.2` becomes `/ns tick 3.2`. `/track` still works as an alias for now and will be removed in a later release.
-
 ### Upgrading from Waypoint
 
 Northstar was called Waypoint before 0.5.0. Swap the old install for the new one:

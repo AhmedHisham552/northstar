@@ -43,9 +43,8 @@ async function sweepIdle($: Engine, o: Opts) {
   }
 }
 
-// /ns and /northstar run the same command; /track is the pre-0.7 name, kept as an alias.
-// ponytail: drop 'track' in a later release.
-const NAMES = ['ns', 'northstar', 'track']
+// /ns and /northstar run the same command.
+const NAMES = ['ns', 'northstar']
 
 export const HELP = [
   '/ns add [@label|@here] A; B   add goals (General by default)',
@@ -288,8 +287,7 @@ export const register: Register = (on, options) => {
     const session = await sessionId($)
     await update($, view, () => ({ state, label, today: at.slice(0, 10), collapsed: [], ...(session ? { session } : {}) }))
     for (const name of NAMES) {
-      const description = name === 'track' ? 'Old name for /ns' : 'Northstar goals pane: add, sub-tasks, tick, focus, summaries (yesterday/today/week)'
-      await $.command.register({ name, description })
+      await $.command.register({ name, description: 'Northstar goals pane: add, sub-tasks, tick, focus, summaries (yesterday/today/week)' })
     }
     await $.tool.register({
       name: 'update_goals',
