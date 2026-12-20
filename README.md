@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-**A goals pane for Claude Code, driven by `/track`.** Keep the few things you want to get done beside the chat, see what you are working on *now*, tick sub-tasks as you go, and get your standup or weekly review written for you from what actually happened.
+**A goals pane for Claude Code, driven by `/ns` (or `/northstar`).** Keep the few things you want to get done beside the chat, see what you are working on *now*, tick sub-tasks as you go, and get your standup or weekly review written for you from what actually happened.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](https://docs.claude.com/en/docs/claude-code/plugins)
@@ -59,9 +59,9 @@ Needs a Claude Code build with plugin panes; tested on 2.1.335. On an older buil
 Answer `y` to add the marketplace, then pick **user** scope so the pane is there in every project. Then:
 
 ```
-/track add @here Ship onboarding guide; Fix flaky login test
-/track sub 1 Outline; First draft; Screenshots; Review
-/track focus 1
+/ns add @here Ship onboarding guide; Fix flaky login test
+/ns sub 1 Outline; First draft; Screenshots; Review
+/ns focus 1
 ```
 
 ### Upgrading from Waypoint
@@ -82,12 +82,12 @@ Your goals carry over: Northstar keeps reading `~/.waypoint` or `~/.claude-goals
 - **Focus.** Each session has its own **Now** goal, so tabs working in parallel don't take it from each other. The **Working on** block shows this tab's goal first (▶), then the goals other open tabs are on with only their open sub-tasks. It sits on top with its sub-tasks and a progress bar that fills as they are ticked, and the hint line under the prompt keeps it in view (`· ◎ Now ◑ #3 Ship onboarding guide 2/4`).
 - **Hands-off updates.** Claude sees your open goals with each prompt. When you start talking about another goal, it switches focus. When its work finishes a sub-task, it ticks it. A toast tells you, with a one-line undo.
 - **Live progress.** Whatever is being worked on spins in the pane (`⠹ 3.3 Screenshots`) until it's ticked. Claude and its agents mark sub-tasks as they start them.
-- **Long goals get a short title.** Paste a paragraph into `/track add` and Haiku turns it into a short title. The full text is kept as the goal's details, shown faded under the Now goal and handed word for word to Claude and the agents `/northstar:work` dispatches. A `;` splits goals only when every part is short (60 characters or fewer), so a pasted paragraph stays one goal.
-- **Today.** The bottom of the pane lists what got finished today, newest first: ticked sub-tasks and goals (`✓`) and ad-hoc work (`·`), each with its number so `/track undo 8` can remove a wrong entry. It shows five; `+N more` opens the rest and the header collapses it. It starts fresh each day.
+- **Long goals get a short title.** Paste a paragraph into `/ns add` and Haiku turns it into a short title. The full text is kept as the goal's details, shown faded under the Now goal and handed word for word to Claude and the agents `/northstar:work` dispatches. A `;` splits goals only when every part is short (60 characters or fewer), so a pasted paragraph stays one goal.
+- **Today.** The bottom of the pane lists what got finished today, newest first: ticked sub-tasks and goals (`✓`) and ad-hoc work (`·`), each with its number so `/ns undo 8` can remove a wrong entry. It shows five; `+N more` opens the rest and the header collapses it. It starts fresh each day.
 - **Ad-hoc work is logged for you.** When Claude finishes something that isn't a goal (a Slack rewrite, a quick fix), it logs one line with `did`, so summaries and standups stop missing it. It never adds goals on its own: when new multi-step work matches no open goal, it shows a "Track as a goal?" card in the pane, and the goal is added only if you press Add.
-- **Grouping card.** When three or more of today's ad-hoc items share a topic, a faded card in the pane offers to group them as a goal. **Group** (or `/track yes`) files them as that goal's ticked sub-tasks; **Dismiss** (or `/track no`) drops the card, and the same grouping isn't offered again.
+- **Grouping card.** When three or more of today's ad-hoc items share a topic, a faded card in the pane offers to group them as a goal. **Group** (or `/ns yes`) files them as that goal's ticked sub-tasks; **Dismiss** (or `/ns no`) drops the card, and the same grouping isn't offered again.
 - **Parked.** Open goals with nothing to do next move to a Parked section at the bottom of the pane: every open sub-task is waiting, every sub-task is done, or nothing changed for 3 working days (the `parkDays` setting). Each shows its idle days. Clicking one focuses it, which brings it back. Once a day, Claude ends a reply with one line asking for a next step.
-- **Waiting.** `/track wait 31.2 events from product` marks a sub-task (or goal) as blocked on someone else. It shows ⏸ with what it waits for, and standups list it under WAITING. Ticking it or `/track unwait 31.2` clears it.
+- **Waiting.** `/ns wait 31.2 events from product` marks a sub-task (or goal) as blocked on someone else. It shows ⏸ with what it waits for, and standups list it under WAITING. Ticking it or `/ns unwait 31.2` clears it.
 - **Pull your assigned tasks.** Set `taskSource` to Jira, GitHub, Linear or Other, then run `/northstar:pull`. Claude fetches your open tasks with the connection you already have, skips the ones already tracked, and suggests a goal for each on a card. Untick what you don't want and press Add. Northstar never changes the tracker; Claude asks before moving a ticket.
 - **Sub-tasks** with a goal's progress worked out from them. Progress shows as a filling circle `○ ◔ ◑ ◕ ✓`, with a count (`2/4`) beside goals that have sub-tasks and a percentage beside those that don't, once they have moved.
 - **Labels per repo.** Goals added with `@here` belong to the repo you are in, and every worktree of that repo shares them. Other repos' labels show as one header line you can click to open. Untagged goals are **General**.
@@ -98,35 +98,37 @@ Your goals carry over: Northstar keeps reading `~/.waypoint` or `~/.claude-goals
 
 ## Usage
 
+`/ns` is short for `/northstar`: both run the same command, so `/northstar tick 3.2` works too.
+
 | Command | What it does |
 | --- | --- |
-| `/track add A; B` | Add goals to General (`add` is optional) |
-| `/track add @here A` | Add a goal to the repo you are in |
-| `/track add @label A` | Add a goal to any label |
-| `/track sub 3 A; B` | Add sub-tasks to goal #3 |
-| `/track tick 3.2 "note"` | Tick (or untick) sub-task 3.2, with an optional note |
-| `/track 3 60 "note"` | Set progress of a goal without sub-tasks |
-| `/track done 3` | Mark goal #3 done |
-| `/track rm 3` / `rm 3.2` / `rm 5, 6, 3.2` | Remove goals and sub-tasks, one or many |
-| `/track focus 3` / `focus off` | Set or clear this session's Now goal |
-| `/track start 3.2` / `stop` | Mark work in progress: it spins in the pane until ticked or stopped |
-| `/track did Rewrote the status sync` | Log ad-hoc work under Today |
-| `/track undo 2` | Remove logged item 2 (no number: the newest) |
-| `/track offer Cash forecast spike` | Show a "Track as a goal?" card in the pane (Claude uses this) |
-| `/track group Slack fixes: 4, 5, 6` | Show a card offering to group those ad-hoc items as a goal (Claude uses this) |
-| `/track wait 31.2 events from product` | Mark sub-task 31.2 as waiting on someone; `/track unwait 31.2` clears it |
-| `/track top 31.2` | Move sub-task 31.2 to the top of its goal; `up` and `down` move one place, for goals too. Or click ⇅ in the pane for arrows on every row |
-| `/track yes` / `/track no` | Accept or dismiss the card in the pane (grouping, "Track as a goal?" or a pull) |
+| `/ns add A; B` | Add goals to General (`add` is optional) |
+| `/ns add @here A` | Add a goal to the repo you are in |
+| `/ns add @label A` | Add a goal to any label |
+| `/ns sub 3 A; B` | Add sub-tasks to goal #3 |
+| `/ns tick 3.2 "note"` | Tick (or untick) sub-task 3.2, with an optional note |
+| `/ns 3 60 "note"` | Set progress of a goal without sub-tasks |
+| `/ns done 3` | Mark goal #3 done |
+| `/ns rm 3` / `rm 3.2` / `rm 5, 6, 3.2` | Remove goals and sub-tasks, one or many |
+| `/ns focus 3` / `focus off` | Set or clear this session's Now goal |
+| `/ns start 3.2` / `stop` | Mark work in progress: it spins in the pane until ticked or stopped |
+| `/ns did Rewrote the status sync` | Log ad-hoc work under Today |
+| `/ns undo 2` | Remove logged item 2 (no number: the newest) |
+| `/ns offer Cash forecast spike` | Show a "Track as a goal?" card in the pane (Claude uses this) |
+| `/ns group Slack fixes: 4, 5, 6` | Show a card offering to group those ad-hoc items as a goal (Claude uses this) |
+| `/ns wait 31.2 events from product` | Mark sub-task 31.2 as waiting on someone; `/ns unwait 31.2` clears it |
+| `/ns top 31.2` | Move sub-task 31.2 to the top of its goal; `up` and `down` move one place, for goals too. Or click ⇅ in the pane for arrows on every row |
+| `/ns yes` / `/ns no` | Accept or dismiss the card in the pane (grouping, "Track as a goal?" or a pull) |
 | `/northstar:pull` | Bring the tasks assigned to you into the pane as a card (needs `taskSource`) |
-| `/track rename 3 New name` | Rename a goal (`3.2` for a sub-task); its sub-tasks and details stay |
-| `/track move 3, 5 @label` | Move goals to a label (`@general` to clear, `@here` for this repo); `tag` still works |
-| `/track @label` | Open or close another label in the pane (or click its header) |
-| `/track yesterday` / `today` / `week` | Summary for that period |
-| `/track from 2026-11-01 to 2026-11-15` | Summary for any date range |
+| `/ns rename 3 New name` | Rename a goal (`3.2` for a sub-task); its sub-tasks and details stay |
+| `/ns move 3, 5 @label` | Move goals to a label (`@general` to clear, `@here` for this repo); `tag` still works |
+| `/ns @label` | Open or close another label in the pane (or click its header) |
+| `/ns yesterday` / `today` / `week` | Summary for that period |
+| `/ns from 2026-11-01 to 2026-11-15` | Summary for any date range |
 | `/northstar:work 1 3` | Plan and dispatch work on goals #1 and #3 (see below) |
 | `/northstar:work 2.4 2.5 workflow` | Work on chosen sub-tasks only, run as workflows |
-| `/track done-list` | List finished goals |
-| `/track` | Open the pane and show help |
+| `/ns done-list` | List finished goals |
+| `/ns` | Open the pane and show help |
 
 Goal numbers (`#3`) are permanent: they never shift when other goals are added or removed. Sub-tasks are `goal.sub` (`3.2`).
 
@@ -144,7 +146,7 @@ In the pane, a goal row sets focus and a sub-task row ticks it, by click or keyb
 
 ## Standups and weekly reviews
 
-`/track yesterday` (the last *working* day) prints the log in a frame and the post in an orange one:
+`/ns yesterday` (the last *working* day) prints the log in a frame and the post in an orange one:
 
 ```
 ╭────────────────────────────────────────────────────────────────────╮
@@ -180,8 +182,8 @@ In the pane, a goal row sets focus and a sub-task row ticks it, by click or keyb
 
   Plain files, so you can back them up, sync them or grep them. They survive reinstalling the plugin.
 - **Labels.** `@here` resolves to the folder name of the repo's main checkout (`git rev-parse --git-common-dir`), so worktrees share a label. Outside git it is the current folder's name.
-- **Focus.** One Now goal per session. A new session starts with none, and Claude sets it from the first prompt that clearly belongs to a goal (or use `/track focus`); a tab that hasn't prompted for 4 hours drops off the other tabs' lists.
-- **Finished goals** stay in the pane, green, on the day they were finished, then leave it. They stay in the log, the summaries and `/track done-list`.
+- **Focus.** One Now goal per session. A new session starts with none, and Claude sets it from the first prompt that clearly belongs to a goal (or use `/ns focus`); a tab that hasn't prompted for 4 hours drops off the other tabs' lists.
+- **Finished goals** stay in the pane, green, on the day they were finished, then leave it. They stay in the log, the summaries and `/ns done-list`.
 - **Two sessions at once.** Each change re-reads the files before writing, so one session doesn't wipe another's goals. Every open pane picks up changes from other sessions within a few seconds. In the rare case two sessions write in the same instant, one log line can be lost.
 
 ## Configuration
@@ -205,7 +207,7 @@ The pane docks beside the chat in the fullscreen layout on a terminal at least 1
 { "env": { "CLAUDE_CODE_NO_FLICKER": "1" } }
 ```
 
-Otherwise it shows above the prompt. Run `/track` once: from then on the pane docks by itself from 110 columns (144 before you have opened it). Drag its edge to resize it; your width is kept.
+Otherwise it shows above the prompt. Run `/ns` once: from then on the pane docks by itself from 110 columns (144 before you have opened it). Drag its edge to resize it; your width is kept.
 
 ## Data and privacy
 
@@ -216,7 +218,7 @@ Your goals and log are stored on your machine, in `dataDir`. Two things go to Cl
 
 ## Troubleshooting
 
-- **The pane is not beside the chat.** Use the fullscreen layout (above) and a terminal at least 110 columns wide, or open the pane with `/track`.
+- **The pane is not beside the chat.** Use the fullscreen layout (above) and a terminal at least 110 columns wide, or open the pane with `/ns`.
 - **The circles look misaligned.** Some fonts draw `◔ ◑ ◕` at a different width. Please open an issue with your terminal and font.
 - **My v0.1 goals are gone.** v0.2 imports them once, on its first start, into the `dataDir` set at that moment. If you changed `dataDir` later, move the files from the old folder into the new one.
 
