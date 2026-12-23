@@ -211,32 +211,96 @@ Otherwise it shows above the prompt. Run `/ns` once: from then on the pane docks
 
 ## Codex and Gemini (preview)
 
-The same goals, from Codex CLI and Gemini CLI, through a small `northstar` command. All three agents share one `goals.json`, so a sub-task Codex ticks shows in Claude's pane too.
+The same goals, from Codex CLI and Gemini CLI. All three agents share one `goals.json`, so a sub-task Codex ticks shows in Claude's pane too.
+
+### 1. Install
+
+There is no published package yet, so install from this branch. You need Node 22 or newer.
 
 ```
-git clone https://github.com/AhmedHisham552/northstar && cd northstar
-npm install && npm link          # builds dist/northstar.js and puts `northstar` on PATH
+git clone -b feat/codex-gemini https://github.com/AhmedHisham552/northstar && cd northstar
+npm install && npm link          # builds it and adds the `northstar` command
+```
+
+Keep the folder: the setup points at it. To update, run `git pull && npm install && northstar init` in it.
+
+### 2. Set up
+
+```
 northstar init                   # shows each file it will change, then asks
+```
+
+It finds Codex and Gemini and gives each one:
+
+- the `update_goals` tool, so the agent can read and change your goals
+- a hook that sends your open goals with each prompt
+- a short note in `AGENTS.md` or `GEMINI.md` on when to use the tool
+- the `$ns` command in Codex (a skill) or the `/ns` command in Gemini. If you already have an `ns` of your own, yours is kept and this one is skipped
+
+| Option | What it does |
+| --- | --- |
+| `--dry-run` | Only show the changes |
+| `--agents codex` | Set up one agent |
+| `--dir <folder>` | Keep the goals in another folder |
+| `--aliases` | Make plain `codex` and `gemini` open the pane beside them |
+| `--yes` | Do not ask |
+
+**Codex, once:** start it, run `/hooks` and trust northstar. Until then the tool and `$ns` work, but your goals are not sent with each prompt.
+
+**Gemini:** if you use its trusted folders, the tool and `/ns` load only in folders you trust.
+
+### 3. Run
+
+```
 northstar run codex              # or: northstar run gemini
 ```
 
-- **`init`** finds Codex and Gemini and adds three things to each: the `update_goals` tool (an MCP server), a hook that sends your goals with each prompt, and two lines of instructions (`AGENTS.md`, `GEMINI.md`). It backs every file up first; `northstar init --remove` puts them back. `--dry-run` only prints, `--agents codex` sets up one, `--dir <folder>` points at a custom data folder (recorded in `~/.northstar/data-dir`, so `run` and `watch` follow it too), `--aliases` makes plain `codex` and `gemini` open the pane too.
-- **Codex:** run `/hooks` once and trust northstar; until then the tool works but the goals are not sent with each prompt.
-- **Gemini:** starts the tool only in folders you trust.
-- **`run`** starts the agent with the pane on the right: in tmux, Zellij, WezTerm, kitty, iTerm2 and Windows Terminal (including WSL). In VS Code's terminal, or anywhere else, open a second pane and run `northstar watch`. The pane closes when the agent exits.
-- **What is not there yet:** clicks in the pane (use the agent: "tick 3.1"), the spinner, and the summary POST, which the agent writes itself from the log.
-- **Options** come from env: `NORTHSTAR_DIR`, `NORTHSTAR_WORK_WEEK` (`mon-fri`), `NORTHSTAR_PARK_DAYS`, `NORTHSTAR_AUTO_UPDATE=0`.
+This starts the agent with the pane on its right. To just type `codex` or `gemini` instead, run `northstar init --aliases` once and open a new shell.
 
-### Trying it without touching your real setup
+| Terminal | What happens |
+| --- | --- |
+| tmux, Zellij, WezTerm, iTerm2, Windows Terminal | The pane opens by itself |
+| kitty | The same, once `allow_remote_control` is on in its settings |
+| Visual Studio Code | Open a split terminal and run `northstar watch` |
+| Any other | Opens inside tmux if you have it; if not, run `northstar watch` in a second window |
+
+### 4. Use it
+
+Type `$ns` in Codex or `/ns` in Gemini, then a command from [Usage](#usage):
+
+| Codex | Gemini | What it does |
+| --- | --- | --- |
+| `$ns add @here Write docs` | `/ns add @here Write docs` | Add a goal to the repo you are in |
+| `$ns tick 3.2` | `/ns tick 3.2` | Tick sub-task 3.2 |
+| `$ns yesterday` | `/ns yesterday` | Your standup for the last working day |
+
+On its own, `$ns` or `/ns` lists your open goals. Plain words work too: "tick the screenshots sub-task".
+
+### Undo
+
+```
+northstar init --remove
+```
+
+This restores each file from its backup and deletes the ones `init` made. If a file changed after `init`, only Northstar's part comes out. Your goals stay.
+
+### Known limits
+
+- The pane is a split of your terminal, not part of the agent's own screen.
+- `/northstar:pull` and opening or closing a label (`@label`) work only in Claude Code.
+- You can't click in the pane yet, and work in progress does not spin.
+- Summaries show in the chat, not in the pane, and the agent writes the update itself from the log.
+- The pane uses plain terminal colours, so it looks a little different from the one in Claude Code.
+- The `/plugin` settings do not apply here. Set these in your shell instead: `NORTHSTAR_DIR` (goals folder), `NORTHSTAR_WORK_WEEK=mon-fri`, `NORTHSTAR_PARK_DAYS=5`, and `NORTHSTAR_AUTO_UPDATE=0` to stop sending goals with each prompt.
+
+### Try it without touching your real setup
 
 ```
 npm install && npm run build
 T=$(mktemp -d)
-HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns node dist/northstar.js init --dry-run --agents codex,gemini
 HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns node dist/northstar.js init --yes --agents codex,gemini
-HOME=$T NORTHSTAR_DIR=$T/ns node dist/northstar.js init --remove
-echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"update_goals","arguments":{"command":"add @here Try it"}}}' | NORTHSTAR_DIR=$T/ns node dist/northstar.js mcp
-NORTHSTAR_DIR=$T/ns node dist/northstar.js watch
+find $T -type f
+HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns node dist/northstar.js init --remove
 ```
 
 ## Data and privacy

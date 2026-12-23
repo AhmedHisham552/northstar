@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -123,11 +123,11 @@ test('init: writes the blocks, keeps existing entries, a second run changes noth
   const before = snapshot(home)
   const first = await plan(edits(setup))
   expect(snapshot(home)).toEqual(before) // planning (the dry run) writes nothing
-  expect(first.changes.map(c => c.edit.kind)).toEqual(['codex-toml', 'codex-hooks', 'codex-md', 'gemini-settings', 'gemini-md', 'rc'])
+  expect(first.changes.map(c => c.edit.kind)).toEqual(['codex-toml', 'codex-hooks', 'codex-md', 'codex-skill', 'gemini-settings', 'gemini-md', 'gemini-command', 'rc'])
   await apply(first.changes, dataDir)
   const toml = readFileSync(join(home, '.codex/config.toml'), 'utf8')
   expect(toml).toStartWith('model = "gpt-5"\n\n[mcp_servers.other]')
-  expect(toml).toContain('# >>> northstar >>>\n[mcp_servers.northstar]\ncommand = "/n/node"\nargs = ["/n/northstar.js", "mcp"]\nenv_vars = ["NORTHSTAR_SESSION", "NORTHSTAR_DIR"]\n[mcp_servers.northstar.tools.update_goals]\napproval_mode = "approve"\n# <<< northstar <<<\n')
+  expect(toml).toContain('# >>> northstar >>>\n[mcp_servers.northstar]\ncommand = "/n/node"\nargs = ["/n/northstar.js", "mcp"]\nenv_vars = ["NORTHSTAR_SESSION", "NORTHSTAR_DIR", "NORTHSTAR_WORK_WEEK", "NORTHSTAR_PARK_DAYS"]\n[mcp_servers.northstar.tools.update_goals]\napproval_mode = "approve"\n# <<< northstar <<<\n')
   const hooks = JSON.parse(readFileSync(join(home, '.codex/hooks.json'), 'utf8')).hooks.UserPromptSubmit
   expect(hooks).toEqual([{ hooks: [{ type: 'command', command: 'other' }] }, { hooks: [{ type: 'command', command: "'/n/node' '/n/northstar.js' hook codex" }] }])
   const gem = JSON.parse(readFileSync(join(home, '.gemini/settings.json'), 'utf8'))
@@ -262,4 +262,85 @@ test('init --dir: run and watch read the folder init recorded; --remove takes th
   go(['init', '--remove'])
   expect(existsSync(join(w.root, '.northstar/data-dir'))).toBe(false)
   expect(existsSync(join(w.root, '.codex/config.toml'))).toBe(false)
+})
+
+test('mcp: an empty command returns the current goals', () => {
+  const w = world()
+  const r = cli(w, ['mcp'], ['', 'add Card research', 'sub 1 Outline', ' '].map((c, i) => rpc(i, 'tools/call', { name: 'update_goals', arguments: { command: c } })).join('\n') + '\n')
+  const text = r.stdout.trim().split('\n').map(l => JSON.parse(l).result.content[0].text)
+  expect(text[0]).toBe('(no open goals)')
+  expect(text[3]).toBe('#1 Card research [general] 0/1\n  1.1 [ ] Outline')
+})
+
+const SKILL = '.codex/skills/ns/SKILL.md'
+const COMMAND = '.gemini/commands/ns.toml'
+test('init: $ns and /ns are installed for the chosen agents only, and --remove takes their folders away', async () => {
+  for (const [agent, mine, other] of [['codex', SKILL, COMMAND], ['gemini', COMMAND, SKILL]] as const) {
+    const home = temp()
+    const setup: Setup = { home, codexHome: join(home, '.codex'), node: '/n/node', script: '/n/northstar.js', agents: [agent], aliases: false }
+    await apply((await plan(edits(setup))).changes, join(home, 'ns'))
+    expect([existsSync(join(home, mine)), existsSync(join(home, other))]).toEqual([true, false])
+    expect((await plan(edits(setup))).changes).toEqual([])
+    await remove(join(home, 'ns'))
+    expect(existsSync(join(home, `.${agent}`))).toBe(false)
+  }
+})
+
+test('init: the $ns skill has the frontmatter Codex needs; the /ns command is TOML whose prompt takes {{args}}', async () => {
+  const { home, setup, dataDir } = homeWithConfigs()
+  await apply((await plan(edits(setup))).changes, dataDir)
+  expect(readFileSync(join(home, SKILL), 'utf8')).toMatch(/^---\nname: ns\ndescription: .+\n---\n/)
+  const toml = Bun.TOML.parse(readFileSync(join(home, COMMAND), 'utf8')) as { prompt: string; description: string }
+  expect(toml.prompt).toContain('<command>{{args}}</command>')
+  expect(toml.description).toContain('/ns')
+})
+
+test('init: someone\'s own "ns" is never written over, and --remove leaves it', async () => {
+  const { home, setup, dataDir } = homeWithConfigs()
+  for (const p of [SKILL, COMMAND]) {
+    mkdirSync(join(home, p, '..'), { recursive: true })
+    writeFileSync(join(home, p), 'mine')
+  }
+  const before = snapshot(home)
+  const r = await plan(edits(setup))
+  expect(r.skipped).toHaveLength(2)
+  expect(r.skipped[0]).toContain('you already have an "ns"')
+  await apply(r.changes, dataDir)
+  expect(readFileSync(join(home, SKILL), 'utf8')).toBe('mine')
+  await remove(dataDir)
+  expect(snapshot(home)).toEqual(before)
+  // The shared folder both agents read counts as taken too.
+  for (const p of [SKILL, COMMAND]) rmSync(join(home, p))
+  mkdirSync(join(home, '.agents/skills/ns'), { recursive: true })
+  expect((await plan(edits(setup))).skipped).toHaveLength(2)
+})
+
+test('init: an older ns file from init is backed up, replaced and restored; one the user took over stays', async () => {
+  const { home, setup, dataDir } = homeWithConfigs()
+  await apply((await plan(edits(setup))).changes, join(home, 'ns-other'))
+  const skill = join(home, SKILL)
+  const old = readFileSync(skill, 'utf8') + 'older\n'
+  writeFileSync(skill, old)
+  await apply((await plan(edits(setup))).changes, dataDir)
+  expect(readFileSync(skill, 'utf8')).not.toContain('older')
+  await remove(dataDir)
+  expect(readFileSync(skill, 'utf8')).toBe(old)
+  await apply((await plan(edits(setup))).changes, dataDir)
+  writeFileSync(skill, 'mine now')
+  expect((await plan(edits(setup))).skipped).toHaveLength(1)
+  await remove(dataDir)
+  expect(readFileSync(skill, 'utf8')).toBe('mine now')
+})
+
+test('init: over a setup made before $ns and /ns existed, a re-run adds only those and --remove restores every byte', async () => {
+  const { home, setup, dataDir } = homeWithConfigs()
+  const before = snapshot(home)
+  const all = edits(setup)
+  await apply((await plan(all.filter(e => e.kind !== 'codex-skill' && e.kind !== 'gemini-command'))).changes, dataDir)
+  const second = await plan(all)
+  expect(second.changes.map(c => c.edit.kind)).toEqual(['codex-skill', 'gemini-command'])
+  await apply(second.changes, dataDir)
+  await remove(dataDir)
+  expect(snapshot(home)).toEqual(before)
+  expect([existsSync(join(home, '.codex/skills')), existsSync(join(home, '.gemini/commands'))]).toEqual([false, false])
 })

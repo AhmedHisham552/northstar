@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline/promises'
 import { dataDir } from '../hooks/store'
 import { nodeIo, pointed, pointerOf, writeAtomic } from './io'
 
-type Kind = 'dir' | 'codex-toml' | 'codex-hooks' | 'codex-md' | 'gemini-settings' | 'gemini-md' | 'rc'
+type Kind = 'dir' | 'codex-toml' | 'codex-hooks' | 'codex-md' | 'codex-skill' | 'gemini-settings' | 'gemini-md' | 'gemini-command' | 'rc'
 // apply turns a file's text (null = no file) into the new text; undo takes Northstar's part out again.
 type Edit = { kind: Kind; path: string; shows: string; apply: (before: string | null) => string | null }
 type Record = { kind: Kind; path: string; existed: boolean; backup: string | null; hashAfter: string }
@@ -80,9 +80,39 @@ const dropHook = (o: any, event: string) => {
   if (!Object.keys(o.hooks).length) delete o.hooks
 }
 
+// A file that is all ours, known by OURS; someone's own "ns" there, or a rival that answers to the same name, is left alone.
+const OURS = 'Written by northstar init. Delete this line to keep your own version.'
+class Taken extends Error {}
+const ownFile = (path: string, body: string, rivals: string[]) => (before: string | null) => {
+  const taken = before !== null && !before.includes(OURS) ? path : rivals.find(r => existsSync(r))
+  if (taken) throw new Taken(`you already have an "ns" at ${taken}, so ${path} was left alone`)
+  return body
+}
+const NS_RULES = `Pass that text exactly as typed: do not reword it, split it or act on it yourself. If there is no text, pass an empty command, which returns the current goals.
+Then show the result as it is. If part of it is instructions for you (the text after POST, or the result of "work" or "pull"), follow them instead of showing them.`
+const SKILL = `---
+name: ns
+description: Run a Northstar goals command. Use only when the user types $ns, as in "$ns add Write docs", "$ns tick 3.1" or "$ns yesterday".
+---
+
+<!-- ${OURS} -->
+Call the update_goals tool of the northstar server once, with everything the user typed after $ns as its command.
+${NS_RULES}
+`
+const COMMAND = `# ${OURS}
+description = "Northstar goals: /ns add Write docs, /ns tick 3.1, /ns yesterday"
+prompt = '''
+Call the update_goals tool of the northstar server once, with the text between the command tags as its command.
+<command>{{args}}</command>
+${NS_RULES}
+'''
+`
+
 export function edits(s: Setup): Edit[] {
   const env = s.dir ? `NORTHSTAR_DIR=${sh(s.dir)} ` : ''
   const cmd = (agent: string) => `${env}${sh(s.node)} ${sh(s.script)} hook ${agent}`
+  // Codex and Gemini both read this folder, so an "ns" there answers in either.
+  const shared = `${s.home}/.agents/skills/ns`
   const out: Edit[] = []
   if (s.dir && s.pointer) out.push({ kind: 'dir', path: s.pointer, shows: s.dir, apply: () => `${s.dir}\n` })
   if (s.agents.includes('codex')) {
@@ -90,17 +120,21 @@ export function edits(s: Setup): Edit[] {
       '[mcp_servers.northstar]',
       `command = ${JSON.stringify(s.node)}`,
       `args = [${JSON.stringify(s.script)}, "mcp"]`,
-      'env_vars = ["NORTHSTAR_SESSION", "NORTHSTAR_DIR"]',
+      // Codex passes the server only the variables named here.
+      'env_vars = ["NORTHSTAR_SESSION", "NORTHSTAR_DIR", "NORTHSTAR_WORK_WEEK", "NORTHSTAR_PARK_DAYS"]',
       ...(s.dir ? [`env = { NORTHSTAR_DIR = ${JSON.stringify(s.dir)} }`] : []),
       // Without this Codex asks before every goals update, and `codex exec` refuses them.
       '[mcp_servers.northstar.tools.update_goals]',
       'approval_mode = "approve"',
     ].join('\n')
     const hook = { type: 'command', command: cmd('codex') }
+    // Codex's older skills folder (0.171 still reads it), not ~/.agents/skills: Gemini lists those as slash commands too, and renames both when /ns is there twice.
+    const skill = `${s.codexHome}/skills/ns/SKILL.md`
     out.push(
       { kind: 'codex-toml', path: `${s.codexHome}/config.toml`, shows: toml, apply: tomlBlock(toml) },
       { kind: 'codex-hooks', path: `${s.codexHome}/hooks.json`, shows: JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [hook] }] } }), apply: jsonEdit(o => addHook(o, 'UserPromptSubmit', hook)) },
       { kind: 'codex-md', path: `${s.codexHome}/AGENTS.md`, shows: BRIEF, apply: addBlock('md', BRIEF) },
+      { kind: 'codex-skill', path: skill, shows: SKILL, apply: ownFile(skill, SKILL, [shared]) },
     )
   }
   if (s.agents.includes('gemini')) {
@@ -111,9 +145,11 @@ export function edits(s: Setup): Edit[] {
       ;(o.mcpServers ??= {}).northstar = server
       addHook(o, 'BeforeAgent', hook)
     }
+    const command = `${s.home}/.gemini/commands/ns.toml`
     out.push(
       { kind: 'gemini-settings', path: `${s.home}/.gemini/settings.json`, shows: JSON.stringify({ mcpServers: { northstar: server }, hooks: { BeforeAgent: [{ hooks: [hook] }] } }), apply: jsonEdit(settings) },
       { kind: 'gemini-md', path: `${s.home}/.gemini/GEMINI.md`, shows: BRIEF, apply: addBlock('md', BRIEF) },
+      { kind: 'gemini-command', path: command, shows: COMMAND, apply: ownFile(command, COMMAND, [shared, `${s.home}/.gemini/skills/ns`]) },
     )
   }
   if (s.aliases && s.agents.length) {
@@ -126,6 +162,7 @@ export function edits(s: Setup): Edit[] {
 // Takes Northstar's part out of a file someone changed after init.
 function undo(kind: Kind, text: string): string | null {
   if (kind === 'dir') return null
+  if (kind === 'codex-skill' || kind === 'gemini-command') return text.includes(OURS) ? null : text
   if (kind === 'codex-toml') return dropToml(text)
   if (kind === 'rc') return dropBlock('hash', text)
   if (kind === 'codex-md' || kind === 'gemini-md') return dropBlock('md', text)
@@ -142,7 +179,7 @@ function undo(kind: Kind, text: string): string | null {
 const readOr = async (p: string) => (existsSync(p) ? readFile(p, 'utf8') : null)
 
 export type Change = { edit: Edit; before: string | null; after: string }
-// What would change; a file that fails to parse is skipped with the snippet to add by hand.
+// What would change; a file that fails to parse is skipped with the snippet to add by hand, and someone's own "ns" is skipped.
 export async function plan(list: Edit[]): Promise<{ changes: Change[]; skipped: string[] }> {
   const changes: Change[] = []
   const skipped: string[] = []
@@ -151,8 +188,8 @@ export async function plan(list: Edit[]): Promise<{ changes: Change[]; skipped: 
     try {
       const after = edit.apply(before)
       if (after !== null && after !== before) changes.push({ edit, before, after })
-    } catch {
-      skipped.push(`${edit.path} could not be read as JSON (comments?). Add this by hand:\n${edit.shows}`)
+    } catch (e) {
+      skipped.push(e instanceof Taken ? e.message : `${edit.path} could not be read as JSON (comments?). Add this by hand:\n${edit.shows}`)
     }
   }
   return { changes, skipped }
@@ -204,7 +241,8 @@ export async function remove(dataDir: string): Promise<string[]> {
       }
     }
   }
-  for (const d of saved.dirs) if (existsSync(d) && !readdirSync(d).length) await rmdir(d)
+  // Deepest first, so a folder is empty by the time its turn comes.
+  for (const d of saved.dirs.sort((a, b) => b.length - a.length)) if (existsSync(d) && !readdirSync(d).length) await rmdir(d)
   await unlink(savedPath)
   return notes
 }
@@ -238,17 +276,17 @@ export async function init(args: string[], script: string): Promise<number> {
   skipped.forEach(s => console.log(`skipped: ${s}\n`))
   for (const c of changes) console.log(`${c.before === null ? 'create' : 'edit'} ${c.edit.path}\n${c.edit.shows.replace(/^/gm, '  + ')}\n`)
   if (!changes.length) console.log(`Northstar is already set up for ${agents.join(' and ')}.`)
-  if (flag('--dry-run')) return 0
-  if (changes.length && (flag('--yes') || (await ask('Write these changes?')))) {
+  const dry = flag('--dry-run')
+  if (!dry && changes.length && (flag('--yes') || (await ask('Write these changes?')))) {
     await apply(changes, recordDir)
     console.log(`Done. Backups and the undo record are in ${recordDir}. Undo with: northstar init --remove`)
-    if (agents.includes('codex')) console.log('Next: in Codex, run /hooks once and trust northstar.')
-    if (agents.includes('gemini')) console.log('Next: Gemini starts the tool only in folders you trust (it asks on first open).')
+    if (agents.includes('codex')) console.log('Next: in Codex, run /hooks once and trust northstar. Commands: $ns add ..., $ns yesterday')
+    if (agents.includes('gemini')) console.log('Next: Gemini starts the tool only in folders you trust (it asks on first open). Commands: /ns add ..., /ns yesterday')
   }
   if (flag('--aliases')) {
     const rc = await plan(edits({ ...setup, aliases: true }).filter(e => e.kind === 'rc'))
     for (const c of rc.changes) console.log(`${c.before === null ? 'create' : 'edit'} ${c.edit.path}\n${c.edit.shows.replace(/^/gm, '  + ')}\n`)
-    if (rc.changes.length && (flag('--yes') || (await ask(`Make "${agents.join('" and "')}" open the goals pane each time?`)))) {
+    if (!dry && rc.changes.length && (flag('--yes') || (await ask(`Make "${agents.join('" and "')}" open the goals pane each time?`)))) {
       await apply(rc.changes, recordDir)
       console.log('Open a new shell for the aliases to take effect.')
     }

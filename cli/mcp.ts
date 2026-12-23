@@ -1,8 +1,10 @@
 import { createInterface } from 'node:readline'
 
+import { goalLines } from '../hooks/brief'
 import { TOOL_DESCRIPTION, run } from '../hooks/ops'
 import { parse } from '../hooks/parse'
-import { cliCtx } from './io'
+import { localIso } from '../hooks/summary'
+import { cliCtx, stateOf } from './io'
 
 // Codex and Gemini both read the server's instructions; keep them short.
 export const INSTRUCTIONS = "Northstar is the user's goals pane. Call update_goals when your work finishes a listed sub-task or moves a goal, to log ad-hoc work (did ...), and for standups (yesterday, today, week)."
@@ -26,7 +28,11 @@ export async function handle(m: Msg, cwd = process.cwd()): Promise<object | unde
       if (m.params?.name !== TOOL.name) return { jsonrpc: '2.0', id: m.id, error: { code: -32602, message: `unknown tool ${m.params?.name}` } }
       try {
         // Read goals.json on every call: the pane and other agents write it too.
-        const { text } = await run(await cliCtx(cwd), parse(String(m.params?.arguments?.command ?? '')))
+        const ctx = await cliCtx(cwd)
+        const command = String(m.params?.arguments?.command ?? '').trim()
+        // A bare $ns or /ns: the goals, where Claude Code opens its pane.
+        if (!command) return ok({ content: [{ type: 'text', text: goalLines({ state: await stateOf(ctx), label: ctx.label, today: localIso(new Date()).slice(0, 10), ...(ctx.session ? { session: ctx.session } : {}) }).join('\n') }] })
+        const { text } = await run(ctx, parse(command))
         return ok({ content: [{ type: 'text', text: text || 'ok' }] })
       } catch (e) {
         return ok({ content: [{ type: 'text', text: `northstar: ${(e as Error).message}` }], isError: true })
