@@ -7,6 +7,8 @@
 
 **A goals pane for Claude Code, driven by `/ns` (or `/northstar`).** Keep the few things you want to get done beside the chat, see what you are working on *now*, tick sub-tasks as you go, and get your standup or weekly review written for you from what actually happened.
 
+**One goals list, shared by every agent.** Claude Code, [Codex and Gemini](#codex-and-gemini) all read and change the same goals, so a sub-task Codex ticks shows in Claude's pane too.
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](https://docs.claude.com/en/docs/claude-code/plugins)
 
@@ -50,7 +52,7 @@ General
 
 ## Quick start
 
-Needs a Claude Code build with plugin panes; tested on 2.1.335. On an older build the plugin installs but no pane appears, so update Claude Code first.
+For Codex or Gemini, go to [their setup](#codex-and-gemini). For Claude Code you need version 2.1.333 or newer (tested on 2.1.335). On an older one the pane may not appear, and two sessions saving at once can lose a change, so update Claude Code first.
 
 ```
 /plugin install northstar --marketplace AhmedHisham552/northstar
@@ -179,12 +181,13 @@ In the pane, a goal row sets focus and a sub-task row ticks it, by click or keyb
 - **Files.** Everything lives in one folder (default `~/.northstar`; an install from before the rename keeps reading `~/.waypoint` or `~/.claude-goals`):
   - `goals.json`: the current goals.
   - `log/YYYY-MM.jsonl`: one line per change, one file per month.
+  - `lock/`: a few tiny files that make saves take turns. Nothing of yours is in it.
 
   Plain files, so you can back them up, sync them or grep them. They survive reinstalling the plugin.
 - **Labels.** `@here` resolves to the folder name of the repo's main checkout (`git rev-parse --git-common-dir`), so worktrees share a label. Outside git it is the current folder's name.
 - **Focus.** One Now goal per session. A new session starts with none, and Claude sets it from the first prompt that clearly belongs to a goal (or use `/ns focus`); a tab that hasn't prompted for 4 hours drops off the other tabs' lists.
 - **Finished goals** stay in the pane, green, on the day they were finished, then leave it. They stay in the log, the summaries and `/ns done-list`.
-- **Two sessions at once.** Each change re-reads the files before writing, so one session doesn't wipe another's goals. Every open pane picks up changes from other sessions within a few seconds. In the rare case two sessions write in the same instant, one log line can be lost.
+- **Many sessions at once.** Claude Code, Codex and Gemini sessions take turns to save, so changes made at the same moment are all kept. If one crashes while saving, the next waits about three seconds and carries on. If a change can't be saved, you are told. Every open pane picks up changes from other sessions within a few seconds. This needs Northstar 0.8.0 or newer everywhere: version 0.7.1 of the plugin does not take turns, so [update both](#update).
 
 ## Configuration
 
@@ -209,20 +212,19 @@ The pane docks beside the chat in the fullscreen layout on a terminal at least 1
 
 Otherwise it shows above the prompt. Run `/ns` once: from then on the pane docks by itself from 110 columns (144 before you have opened it). Drag its edge to resize it; your width is kept.
 
-## Codex and Gemini (preview)
+## Codex and Gemini
 
-The same goals, from Codex CLI and Gemini CLI. All three agents share one `goals.json`, so a sub-task Codex ticks shows in Claude's pane too.
+The same goals, from Codex CLI and Gemini CLI. All three agents share one goals list.
 
 ### 1. Install
 
-There is no published package yet, so install from this branch. You need Node 22 or newer.
+You need Node 22 or newer.
 
 ```
-git clone -b feat/codex-gemini https://github.com/AhmedHisham552/northstar && cd northstar
-npm install && npm link          # builds it and adds the `northstar` command
+npm install -g northstar-goals
 ```
 
-Keep the folder: the setup points at it. To update, run `git pull && npm install && northstar init` in it.
+Or from source: `git clone https://github.com/AhmedHisham552/northstar && cd northstar && npm install && npm link`. Keep that folder, as the setup points at it.
 
 ### 2. Set up
 
@@ -276,13 +278,29 @@ Type `$ns` in Codex or `/ns` in Gemini, then a command from [Usage](#usage):
 
 On its own, `$ns` or `/ns` lists your open goals. Plain words work too: "tick the screenshots sub-task".
 
+### Update
+
+```
+npm install -g northstar-goals@latest
+northstar init                   # says so if there is nothing to change
+```
+
+Restart Codex and Gemini afterwards. Run both lines again when you switch to another Node version, too. From source, run `git pull && npm install && northstar init` in the folder.
+
+If you also use the Claude Code plugin, update it as well, then restart Claude Code:
+
+```
+claude plugin marketplace update northstar
+claude plugin update northstar@northstar
+```
+
 ### Undo
 
 ```
 northstar init --remove
 ```
 
-This restores each file from its backup and deletes the ones `init` made. If a file changed after `init`, only Northstar's part comes out. Your goals stay.
+This restores each file from its backup and deletes the ones `init` made. If a file changed after `init`, only Northstar's part comes out. Your goals stay. To remove the command too, run `npm uninstall -g northstar-goals` after this.
 
 ### Known limits
 
@@ -296,20 +314,20 @@ This restores each file from its backup and deletes the ones `init` made. If a f
 ### Try it without touching your real setup
 
 ```
-npm install && npm run build
 T=$(mktemp -d)
-HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns node dist/northstar.js init --yes --agents codex,gemini
+HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns northstar init --yes --agents codex,gemini
 find $T -type f
-HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns node dist/northstar.js init --remove
+HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns northstar init --remove
 ```
 
 ## Data and privacy
 
-Your goals and log are stored on your machine, in `dataDir`. Two things go to Claude, as part of your normal Claude Code usage:
+Your goals and log are stored on your machine, in `dataDir`. These parts go to the agent you use, as part of your normal usage:
 
 - **With `autoUpdate` on:** your open goals and sub-tasks are attached to each prompt you send, so Claude can keep them current. Turn `autoUpdate` off to stop this.
 - **When you ask for a summary:** the summary log is sent to a small Claude model to write the POST.
-- **With Codex or Gemini set up:** the same goals go to OpenAI or Google with each prompt in those agents. `NORTHSTAR_AUTO_UPDATE=0` stops it.
+- **When you add a long goal:** its text is sent to a small Claude model to write the short title.
+- **With Codex or Gemini set up:** the same goals go to OpenAI or Google with each prompt in those agents, and so do the summaries you ask for there. `NORTHSTAR_AUTO_UPDATE=0` stops the goals being sent with each prompt.
 
 ## Troubleshooting
 
@@ -333,7 +351,7 @@ The Codex and Gemini command is in `cli/`, on top of the same modules: `npm run 
 
 ## Contributing
 
-Issues and pull requests are welcome. Please run `claude plugin validate .` and `claude plugin test .` before opening a pull request, and update this README when you add or change a command.
+Issues and pull requests are welcome. Please run `claude plugin validate .`, `claude plugin test .` and `bun test cli` before opening a pull request, and update this README when you add or change a command.
 
 ## License
 

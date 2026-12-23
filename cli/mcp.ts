@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline'
 
+import { version } from '../package.json'
 import { goalLines } from '../hooks/brief'
 import { TOOL_DESCRIPTION, run } from '../hooks/ops'
 import { parse } from '../hooks/parse'
@@ -19,7 +20,7 @@ export async function handle(m: Msg, cwd = process.cwd()): Promise<object | unde
   const ok = (result: object) => ({ jsonrpc: '2.0', id: m.id, result })
   switch (m.method) {
     case 'initialize':
-      return ok({ protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'northstar', version: '0.7.1' }, instructions: INSTRUCTIONS })
+      return ok({ protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'northstar', version }, instructions: INSTRUCTIONS })
     case 'ping':
       return ok({})
     case 'tools/list':

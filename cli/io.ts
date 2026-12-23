@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 
@@ -14,9 +14,11 @@ import type { Ctx } from '../hooks/ops'
 // A whole-file write through a temp file and a rename, so a reader never sees half a goals.json.
 export async function writeAtomic(path: string, text: string) {
   await mkdir(dirname(path), { recursive: true })
-  const tmp = `${path}.${process.pid}.tmp`
+  // A rename over a link would replace the link and leave the file it points at behind.
+  const real = await realpath(path).catch(() => path)
+  const tmp = `${real}.${process.pid}.tmp`
   await writeFile(tmp, text)
-  await rename(tmp, path)
+  await rename(tmp, real)
 }
 
 export function nodeIo(): Io {
@@ -26,6 +28,16 @@ export function nodeIo(): Io {
     exists: async p => existsSync(p),
     read: p => readFile(p, 'utf8'),
     write: writeAtomic,
+    create: async (p, text) => {
+      await mkdir(dirname(p), { recursive: true })
+      return writeFile(p, text, { flag: 'wx' }).then(() => true, e => {
+        if (e.code === 'EEXIST') return false
+        throw e
+      })
+    },
+    mark: (p, text) => writeFile(p, text),
+    remove: p => unlink(p),
+    sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
     list: p => readdir(p),
     storeGet: async k => store.get(k),
     storeSet: async (k, v) => void store.set(k, v),

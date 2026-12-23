@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -67,6 +67,13 @@ test('watch --once draws the goals and the count', () => {
   expect(r.stdout).toContain('Northstar · Goals')
   expect(r.stdout).toContain('#1 Card research')
   expect(r.stdout).toContain('1/2')
+})
+
+test('the command, the package and the plugin state the same version', () => {
+  const at = (p: string) => JSON.parse(readFileSync(join(import.meta.dir, '..', p), 'utf8')).version
+  expect(cli(world(), ['--version']).stdout.trim()).toBe(at('.claude-plugin/plugin.json'))
+  expect(at('package.json')).toBe(at('.claude-plugin/plugin.json'))
+  expect(at('package-lock.json')).toBe(at('.claude-plugin/plugin.json'))
 })
 
 const WATCH = ['northstar', 'watch']
@@ -198,6 +205,9 @@ test('io: a write goes through a temp file and a rename, leaving no partial file
   await writeAtomic(p, '{"a":2}\n')
   expect(readFileSync(p, 'utf8')).toBe('{"a":2}\n')
   expect(readdirSync(join(d, 'deep'))).toEqual(['goals.json'])
+  symlinkSync(p, join(d, 'link.json'))
+  await writeAtomic(join(d, 'link.json'), '{"a":3}\n')
+  expect(readFileSync(p, 'utf8')).toBe('{"a":3}\n')
 })
 
 // What Codex leaves after its own TOML rewrite: no comments, its new table after ours.
@@ -344,3 +354,45 @@ test('init: over a setup made before $ns and /ns existed, a re-run adds only tho
   expect(snapshot(home)).toEqual(before)
   expect([existsSync(join(home, '.codex/skills')), existsSync(join(home, '.gemini/commands'))]).toEqual([false, false])
 })
+
+const call = (id: number, command: string) => rpc(id, 'tools/call', { name: 'update_goals', arguments: { command } })
+// Its own process, started without waiting, so several write at the same moment.
+const spawnMcp = async (w: ReturnType<typeof world>, commands: string[]) => {
+  const p = Bun.spawn(['bun', MAIN, 'mcp'], { cwd: w.work, env: w.env, stdin: new Blob([commands.map((c, i) => call(i, c)).join('\n') + '\n']), stdout: 'pipe', stderr: 'pipe' })
+  const text = await new Response(p.stdout).text()
+  await p.exited
+  return text.trim().split('\n').map(l => JSON.parse(l).result.content[0].text as string)
+}
+
+test('lock: eight processes writing at once lose no goal, tick, log line or logged item', async () => {
+  const w = world()
+  const N = 8
+  const EACH = 10
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => i)
+  await spawnMcp(w, ['add Shared', `sub 1 ${ids(N * EACH).map(i => `S${i + 1}`).join('; ')}`])
+  const said = await Promise.all(ids(N).map(p => spawnMcp(w, ids(EACH).flatMap(i => [`add P${p}-${i}`, `tick 1.${p * EACH + i + 1}`, `did D${p}-${i}`]))))
+  expect(said.flat().filter(t => !/^(goal add|sub done|logged today)/.test(t))).toEqual([])
+  const s = JSON.parse(readFileSync(join(w.dir, 'goals.json'), 'utf8'))
+  const names = (prefix: string) => ids(N).flatMap(p => ids(EACH).map(i => `${prefix}${p}-${i}`)).sort()
+  expect(s.goals.slice(1).map((g: { text: string }) => g.text).sort()).toEqual(names('P'))
+  expect(new Set(s.goals.map((g: { id: number }) => g.id)).size).toBe(N * EACH + 1)
+  expect(s.goals[0].subs.filter((x: { done: boolean }) => !x.done)).toEqual([])
+  const log = readdirSync(join(w.dir, 'log')).flatMap(f => readFileSync(join(w.dir, 'log', f), 'utf8').trim().split('\n').map(l => JSON.parse(l)))
+  const logged = (type: string) => log.filter(e => e.type === type).map(e => e.text as string).sort()
+  expect(logged('goal.add')).toEqual([...names('P'), 'Shared'].sort())
+  expect(logged('sub.done')).toHaveLength(N * EACH)
+  expect(logged('adhoc.done')).toEqual(names('D'))
+}, 60_000)
+
+test('lock: one left by a crashed process holds the others up for a few seconds only, and they still take turns', async () => {
+  const w = world()
+  mkdirSync(join(w.dir, 'lock'), { recursive: true })
+  writeFileSync(join(w.dir, 'lock', '7'), 'held')
+  const started = performance.now() // the wall clock can step back
+  const said = await Promise.all([0, 1, 2, 3, 4, 5].map(p => spawnMcp(w, [`add P${p}`])))
+  const took = performance.now() - started
+  expect(said.flat().every(t => t.startsWith('goal add'))).toBe(true)
+  expect(JSON.parse(readFileSync(join(w.dir, 'goals.json'), 'utf8')).goals).toHaveLength(6)
+  expect(took).toBeGreaterThan(2500)
+  expect(took).toBeLessThan(6000)
+}, 60_000)

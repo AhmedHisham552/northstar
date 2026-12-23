@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { briefFor, change, optsFrom, run } from './ops'
 import type { Ctx } from './ops'
 import { parse } from './parse'
-import { loadState } from './store'
+import { BUSY, loadState, locked } from './store'
 import type { Io } from './store'
 
 function memIo() {
@@ -13,6 +13,10 @@ function memIo() {
     exists: async p => files.has(p) || [...files.keys()].some(k => k.startsWith(p + '/')),
     read: async p => files.get(p) ?? '',
     write: async (p, t) => void files.set(p, t),
+    create: async (p, t) => !files.has(p) && !!files.set(p, t),
+    mark: async (p, t) => void files.set(p, t),
+    remove: async p => void files.delete(p),
+    sleep: async () => undefined,
     list: async p => [...files.keys()].filter(k => k.startsWith(p + '/')).map(k => k.slice(p.length + 1)),
     storeGet: async () => undefined,
     storeSet: async () => undefined,
@@ -72,4 +76,38 @@ test('the brief moves the beat, lists the goals, and is null when auto-update is
   expect(r.text).toContain('#1 Card research [shop]')
   expect(r.state.sessions?.['gemini-1']).toBeDefined()
   expect((await briefFor({ ...ctx, opts: optsFrom({ autoUpdate: false }) }, state!, '2026-11-18')).text).toBe(null)
+})
+
+test('lock: changes made at once are all kept, a crashed holder is passed, a busy folder says so and changes nothing', async () => {
+  const { io, files } = memIo()
+  const ctx = ctxOf(io)
+  await Promise.all(Array.from({ length: 12 }, (_, i) => say(ctx, `add G${i}`)))
+  expect((await loadState(io, '/d')).goals).toHaveLength(12)
+  expect(files.get('/d/log/2026-11.jsonl')!.trim().split('\n')).toHaveLength(12)
+  files.set('/d/lock/99', 'held')
+  expect(await say(ctx, 'add After a crash')).toBe('goal add: #13 After a crash')
+  expect(files.get('/d/lock/100')).toBe('free')
+  // Someone new holds it at every look, so this one never gets a turn.
+  const before = files.get('/d/goals.json')
+  let n = 200
+  const busy = { ...io, list: async () => [String(n++)], read: async (p: string) => (p.includes('/lock/') ? 'held' : io.read(p)) }
+  expect(await say({ ...ctx, io: busy }, 'add Too busy')).toBe(BUSY)
+  expect(files.get('/d/goals.json')).toBe(before)
+  // The folder made by someone else between the first listing and the check.
+  let looks = 0
+  const early = { ...io, list: async (p: string) => (looks++ ? io.list(p) : Promise.reject(new Error('ENOENT'))) }
+  expect(await say({ ...ctx, io: early }, 'add First day')).toBe('goal add: #14 First day')
+  const denied = { ...io, create: async () => Promise.reject(new Error('EACCES: permission denied')) }
+  expect(await say({ ...ctx, io: denied }, 'add Not allowed')).toBe('Not saved: EACCES: permission denied')
+})
+
+test('lock: a holder that was passed while it slept starts over instead of writing over the newer change', async () => {
+  const { io } = memIo()
+  let tries = 0
+  const r = await locked(io, '/d', async mine => {
+    if (++tries === 1) await io.create('/d/lock/2', 'free')
+    await mine()
+    return 'saved'
+  })
+  expect([r, tries]).toEqual(['saved', 2])
 })

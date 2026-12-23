@@ -1,10 +1,12 @@
 import { fileURLToPath } from 'node:url'
 
+import { version } from '../package.json'
+
 const [cmd = '', ...args] = process.argv.slice(2)
 // The bundled script's own path, written into agent configs so they never depend on PATH.
 const script = fileURLToPath(import.meta.url)
 
-const USAGE = `northstar: the goals pane for Codex CLI and Gemini CLI (preview)
+const USAGE = `northstar: the goals pane for Codex CLI and Gemini CLI
 
   northstar init [--dry-run|--yes] [--agents codex,gemini] [--dir <data folder>] [--aliases]
                                    set up the tool, the per-prompt hook and the instructions
@@ -31,7 +33,7 @@ async function main(): Promise<number> {
       return (await import('./init')).init(args, script)
     case '--version':
     case '-v':
-      return console.log('0.7.1'), 0
+      return console.log(version), 0
     default:
       return console.log(USAGE), cmd && cmd !== '--help' && cmd !== '-h' ? 1 : 0
   }

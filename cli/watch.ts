@@ -70,7 +70,7 @@ export async function watch(args: string[]) {
   const timer = setInterval(() => {
     if (pid && !alive(pid)) return quit()
     const m = mtime()
-    if (m !== seen) (seen = m), void redraw()
+    if (m !== seen) (seen = m), void redraw().catch(() => (seen = 0)) // read mid-write by an older plugin: look again
   }, 1000)
   function quit() {
     clearInterval(timer)

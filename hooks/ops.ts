@@ -2,7 +2,7 @@
 import { TITLE_MAX, applyOp, labelKey, otherTabs, parkedGoals, trackedKeys } from './model'
 import type { Goal, Op, State } from './model'
 import type { Cmd } from './parse'
-import { appendEvent, loadState, readEvents, saveState } from './store'
+import { BUSY, appendEvents, loadState, locked, readEvents, saveState } from './store'
 import type { Io } from './store'
 import { dayRange, localDay, localIso, periodRange, postPrompt, summarize } from './summary'
 import type { WorkWeek } from './summary'
@@ -145,14 +145,19 @@ export async function change(ctx: Ctx, input: Op): Promise<Out> {
     op.kind === 'tag' && op.label === '@here' ? { ...op, label } :
     (op.kind === 'did' || op.kind === 'offer' || op.kind === 'pull') && op.label === '@here' ? { ...op, label } : op
   const at = localIso(await ctx.now())
-  const current = await loadState(io, dir)
-  // `focus off` clears the focus NOW shows: the repo's, else General's.
-  const target: Op = resolved.kind === 'focus' && resolved.goal === null && current.focus[label] === undefined ? { ...resolved, label: null } : resolved
-  const r = applyOp(current, target, at)
-  if ('error' in r) return { text: r.error }
-  await saveState(io, dir, r.state)
-  for (const e of r.events) await appendEvent(io, dir, e)
-  return { text: said(target, r), state: r.state }
+  const out = await locked(io, dir, async (mine): Promise<Out> => {
+    const current = await loadState(io, dir)
+    // `focus off` clears the focus NOW shows: the repo's, else General's.
+    const target: Op = resolved.kind === 'focus' && resolved.goal === null && current.focus[label] === undefined ? { ...resolved, label: null } : resolved
+    const r = applyOp(current, target, at)
+    if ('error' in r) return { text: r.error }
+    await mine()
+    await saveState(io, dir, r.state)
+    await appendEvents(io, dir, r.events)
+    return { text: said(target, r), state: r.state }
+    // Said here for every way in: a click, a command, the tool and the prompt hook.
+  }).catch((e): Out => ({ text: `Not saved: ${(e as Error).message}` }))
+  return out ?? { text: BUSY }
 }
 
 function said(target: Op, r: Exclude<ReturnType<typeof applyOp>, { error: string }>): string {
@@ -231,6 +236,7 @@ export async function run(ctx: Ctx, cmd: Cmd): Promise<Out> {
         items.push(it.subs ? { goal, subs: it.subs } : { goal })
       }
       const r = await change(ctx, { kind: 'focus', goal: cmd.items[0]!.goal, label: '@here' })
+      if (!r.state) return r
       return { ...r, text: workPrompt(items, cmd.mode ?? ctx.opts.dispatch) }
     }
   }

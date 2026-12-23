@@ -122,7 +122,10 @@ async function shown($: Engine, ctx: Ctx, out: Out): Promise<string> {
 
 async function change($: Engine, o: Opts, op: Op): Promise<string> {
   const ctx = await ctxOf($, o)
-  return shown($, ctx, await ops.change(ctx, op))
+  const out = await ops.change(ctx, op)
+  // A click has no reply to show it in.
+  if (out.text.startsWith('Not saved')) $.ui.toast(out.text)
+  return shown($, ctx, out)
 }
 
 async function run($: Engine, o: Opts, cmd: Cmd): Promise<string> {
@@ -198,7 +201,7 @@ export const register: Register = (on, options) => {
     for (const op of cmd.kind === 'op' ? [cmd.op] : cmd.kind === 'ops' ? cmd.ops : [])
       if (op.kind === 'start') quiet.started.add(op.sub ? `${op.goal}.${op.sub}` : String(op.goal))
     // Claude changed the tracker on its own: say so, with the way back for a focus switch.
-    if (cmd.kind === 'op' && ['focus', 'tick', 'done', 'progress', 'did'].includes(cmd.op.kind) && !result.startsWith('no ')) {
+    if (cmd.kind === 'op' && ['focus', 'tick', 'done', 'progress', 'did'].includes(cmd.op.kind) && !/^(no |Not saved)/.test(result)) {
       const prev = before?.state ? focused({ ...before, state: before.state })?.id : undefined
       const undo = cmd.op.kind === 'focus' && prev && prev !== cmd.op.goal ? ` · /ns focus ${prev} to undo` : ''
       $.ui.toast(`Northstar: ${result.split('\n').at(-1)}${undo}`)
