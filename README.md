@@ -209,12 +209,43 @@ The pane docks beside the chat in the fullscreen layout on a terminal at least 1
 
 Otherwise it shows above the prompt. Run `/ns` once: from then on the pane docks by itself from 110 columns (144 before you have opened it). Drag its edge to resize it; your width is kept.
 
+## Codex and Gemini (preview)
+
+The same goals, from Codex CLI and Gemini CLI, through a small `northstar` command. All three agents share one `goals.json`, so a sub-task Codex ticks shows in Claude's pane too.
+
+```
+git clone https://github.com/AhmedHisham552/northstar && cd northstar
+npm install && npm link          # builds dist/northstar.js and puts `northstar` on PATH
+northstar init                   # shows each file it will change, then asks
+northstar run codex              # or: northstar run gemini
+```
+
+- **`init`** finds Codex and Gemini and adds three things to each: the `update_goals` tool (an MCP server), a hook that sends your goals with each prompt, and two lines of instructions (`AGENTS.md`, `GEMINI.md`). It backs every file up first; `northstar init --remove` puts them back. `--dry-run` only prints, `--agents codex` sets up one, `--dir <folder>` points at a custom data folder (recorded in `~/.northstar/data-dir`, so `run` and `watch` follow it too), `--aliases` makes plain `codex` and `gemini` open the pane too.
+- **Codex:** run `/hooks` once and trust northstar; until then the tool works but the goals are not sent with each prompt.
+- **Gemini:** starts the tool only in folders you trust.
+- **`run`** starts the agent with the pane on the right: in tmux, Zellij, WezTerm, kitty, iTerm2 and Windows Terminal (including WSL). In VS Code's terminal, or anywhere else, open a second pane and run `northstar watch`. The pane closes when the agent exits.
+- **What is not there yet:** clicks in the pane (use the agent: "tick 3.1"), the spinner, and the summary POST, which the agent writes itself from the log.
+- **Options** come from env: `NORTHSTAR_DIR`, `NORTHSTAR_WORK_WEEK` (`mon-fri`), `NORTHSTAR_PARK_DAYS`, `NORTHSTAR_AUTO_UPDATE=0`.
+
+### Trying it without touching your real setup
+
+```
+npm install && npm run build
+T=$(mktemp -d)
+HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns node dist/northstar.js init --dry-run --agents codex,gemini
+HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns node dist/northstar.js init --yes --agents codex,gemini
+HOME=$T NORTHSTAR_DIR=$T/ns node dist/northstar.js init --remove
+echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"update_goals","arguments":{"command":"add @here Try it"}}}' | NORTHSTAR_DIR=$T/ns node dist/northstar.js mcp
+NORTHSTAR_DIR=$T/ns node dist/northstar.js watch
+```
+
 ## Data and privacy
 
 Your goals and log are stored on your machine, in `dataDir`. Two things go to Claude, as part of your normal Claude Code usage:
 
 - **With `autoUpdate` on:** your open goals and sub-tasks are attached to each prompt you send, so Claude can keep them current. Turn `autoUpdate` off to stop this.
 - **When you ask for a summary:** the summary log is sent to a small Claude model to write the POST.
+- **With Codex or Gemini set up:** the same goals go to OpenAI or Google with each prompt in those agents. `NORTHSTAR_AUTO_UPDATE=0` stops it.
 
 ## Troubleshooting
 
@@ -232,7 +263,9 @@ claude plugin validate .
 claude plugin test .
 ```
 
-The code is a Claude Code hooks module in `hooks/`. `register.tsx` wires the events, and the logic is in plain modules: `model.ts`, `parse.ts`, `store.ts`, `label.ts`, `summary.ts` and `view.tsx`, each with a `*.test.ts` beside it.
+The code is a Claude Code hooks module in `hooks/`. `register.tsx` wires the events, and the logic is in plain modules: `model.ts`, `parse.ts`, `store.ts`, `label.ts`, `summary.ts`, `ops.ts` (what each command does) and `view.tsx`, each with a `*.test.ts` beside it.
+
+The Codex and Gemini command is in `cli/`, on top of the same modules: `npm run build` bundles it into `dist/northstar.js`, and `bun test cli` runs its tests (`*.spec.ts`, so `claude plugin test` leaves them alone).
 
 ## Contributing
 
