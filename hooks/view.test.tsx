@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
 
 import { applyOp, emptyState } from './model'
 import type { Op, State } from './model'
@@ -168,6 +169,40 @@ test('commands write goals.json and the month log, summaries add a post', async 
   expect(await run('yes')).toMatch(/^grouped: #\d+ Northstar$/)
   expect(JSON.parse(files.get('/home/u/.northstar/goals.json')!).goals.at(-1)).toMatchObject({ text: 'Northstar', label: 'shop', subs: [{ done: true }, { done: true }, { done: true }] })
   expect(await run('no')).toBe('nothing to dismiss')
+})
+
+// goals.json on disk and a git repo at /home/u/shop, with no session.start run.
+const disk = (on: Parameters<TestBody>[1]) => {
+  const goals = JSON.stringify(state)
+  on('env.get', () => ({ value: '/home/u' }))
+  on('fs.exists', (_, e) => ({ value: e.path === '/home/u/.northstar/goals.json' }))
+  on('fs.read', () => ({ value: goals }))
+  on('fs.write', () => ({ value: undefined }))
+  on('fs.stat', () => ({ value: { size: goals.length, mtimeMs: 1, kind: 'file', isLink: false } }) as never)
+  on('store.get', () => ({ value: undefined }))
+  on('session.cwd', () => ({ value: '/home/u/shop' }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '/home/u/shop/.git\n', stderr: '' } }) as never)
+  on('clock.now', () => ({ value: Date.parse(AT) }))
+}
+
+test('a resumed session with no view seeds it on the next prompt', async ($, on) => {
+  disk(on)
+  let context: readonly string[] = []
+  on('prompt.submit', (_, e) => ((context = (e as { context?: readonly string[] }).context ?? []), { text: e.text }) as never)
+  // Twice: an unchanged goals.json must not skip the seeding.
+  for (let i = 0; i < 2; i++) await $.prompt.submit({ text: 'hi', wait: false, origin: { kind: 'composer' } } as never)
+  expect(context.join('\n')).toContain('#1 Card research [shop] (NOW)')
+  const ui = await $.ui.mount(PANE('terminal'))
+  expect(await texts(ui, /Loading goals/)).toBeUndefined()
+  expect(await texts(ui, /#1 Card research/)).toBe('▶ #1 Card research')
+  await ui.unmount()
+})
+
+test('a pane drawn with no view builds it without waiting for a prompt', async ($, on) => {
+  disk(on)
+  const ui = await $.ui.mount(PANE('terminal'))
+  expect(await texts(ui, /Loading goals/)).toBeUndefined()
+  await ui.unmount()
 })
 
 test('the NOW goal shows its details faded under the title', async ($, on) => {

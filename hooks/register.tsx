@@ -121,10 +121,20 @@ function dir($: Engine, o: Opts) {
   return dataDir(engineIo($), o.dataDir)
 }
 
+// The view the pane and each prompt read; a resumed session or a plugin reload skips session.start, so refresh builds it too.
+async function seed($: Engine, o: Opts, cwd: string) {
+  const label = await repoLabel((argv, init) => $.process.run(argv, init), cwd)
+  const state = await loadState(engineIo($), await dir($, o))
+  const session = await sessionId($)
+  const today = localIso(await now($)).slice(0, 10)
+  await update($, view, () => ({ state, label, today, collapsed: [], ...(session ? { session } : {}) }))
+}
+
 // Other sessions write the same files: pick their changes up when goals.json changes on disk.
 let seenMtime = -1
 async function refresh($: Engine, o: Opts) {
   try {
+    if (!(await read($, view))) return await seed($, o, await $.session.cwd())
     const io = engineIo($)
     const path = `${await dir($, o)}/goals.json`
     if (!(await io.exists(path))) return
@@ -282,10 +292,7 @@ export const register: Register = (on, options) => {
     const d = await dir($, o)
     const at = localIso(await now($))
     await migrate(io, d, at)
-    const label = await repoLabel((argv, init) => $.process.run(argv, init), e.cwd)
-    const state = await loadState(io, d)
-    const session = await sessionId($)
-    await update($, view, () => ({ state, label, today: at.slice(0, 10), collapsed: [], ...(session ? { session } : {}) }))
+    await seed($, o, e.cwd)
     for (const name of NAMES) {
       await $.command.register({ name, description: 'Northstar goals pane: add, sub-tasks, tick, focus, summaries (yesterday/today/week)' })
     }
@@ -359,7 +366,8 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const ui = $.ui.resolve(e)
     const v = await read($, view)
-    if (!v?.state) return <ui.Text dimColor>Loading goals…</ui.Text>
+    // A pane drawn before any view exists builds it rather than waiting for a prompt.
+    if (!v?.state) return void refresh($, o), <ui.Text dimColor>Loading goals…</ui.Text>
     const state = v.state
     const busy = Object.keys(state.active ?? {}).length > 0
     const nowMs = busy || state.sessions ? await $.clock.now() : 0
