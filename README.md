@@ -5,9 +5,9 @@
   </picture>
 </p>
 
-**A goals pane for Claude Code, driven by `/ns` (or `/northstar`).** Keep the few things you want to get done beside the chat, see what you are working on *now*, tick sub-tasks as you go, and get your standup or weekly review written for you from what actually happened.
+**A goals pane for Claude Code, Codex and Gemini.** Keep the few things you want to get done beside the chat, see what you are working on *now*, tick sub-tasks as you go, and get your standup or weekly review written for you from what actually happened.
 
-**One goals list, shared by every agent.** Claude Code, [Codex and Gemini](#codex-and-gemini) all read and change the same goals, so a sub-task Codex ticks shows in Claude's pane too.
+**One goals list, shared by every agent.** A sub-task Codex ticks shows in Claude Code's pane too.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](https://docs.claude.com/en/docs/claude-code/plugins)
@@ -15,6 +15,7 @@
 
 https://github.com/user-attachments/assets/7c61d209-8012-4883-b77c-3bebf6c7c2e4
 
+**[Setup](#setup)** ([Claude Code](#claude-code) · [Codex and Gemini](#codex-and-gemini) · [Update](#update) · [Uninstall](#uninstall)) · **[Features](#features)** · **[Usage](#usage)** · **[Configuration](#configuration)** · **[Troubleshooting](#troubleshooting)**
 
 ```
 ✦ Northstar · Goals     ⇅  0/7
@@ -50,15 +51,105 @@ General
 
 ▶ is this session's goal; #5 is what another open tab is on. Parked goals went quiet: waiting on someone, out of next steps, or idle.
 
-## Quick start
+## Setup
 
-For Codex or Gemini, go to [their setup](#codex-and-gemini). For Claude Code you need version 2.1.333 or newer (tested on 2.1.335). On an older one the pane may not appear, and two sessions saving at once can lose a change, so update Claude Code first.
+Set up each agent you use. They all share the same goals.
+
+| Agent | You need | Install with |
+| --- | --- | --- |
+| [Claude Code](#claude-code) | Claude Code 2.1.333 or newer | `/plugin install` |
+| [Codex and Gemini](#codex-and-gemini) | Node 22 or newer | `npm install`, then `northstar init` |
+
+### Claude Code
+
+You need version 2.1.333 or newer. On an older one the pane may not appear, and two sessions saving at once can lose a change.
+
+**1. Install.** Run this inside Claude Code:
 
 ```
 /plugin install northstar --marketplace AhmedHisham552/northstar
 ```
 
-Answer `y` to add the marketplace, then pick **user** scope so the pane is there in every project. Then:
+Answer `y` to add the marketplace, then pick **user** scope so the pane is there in every project.
+
+**2. Dock the pane beside the chat.** Add this to `~/.claude/settings.json`, then restart Claude Code:
+
+```json
+{ "env": { "CLAUDE_CODE_NO_FLICKER": "1" } }
+```
+
+This turns on the fullscreen layout, which the side pane needs. Without it, the pane shows above the prompt.
+
+**3. Open it.** Run `/ns` once. From then on the pane docks by itself when the terminal is at least 110 columns wide. Drag its edge to resize it; your width is kept.
+
+Next: [add your first goals](#add-your-first-goals).
+
+### Codex and Gemini
+
+The steps are the same for both.
+
+**1. Install.** Run this in your terminal:
+
+```
+npm install -g northstar-goals
+```
+
+**2. Connect your agents.** This finds Codex and Gemini, shows each file it will change, then asks:
+
+```
+northstar init
+```
+
+**3. Start your agent with the pane on its right:**
+
+```
+northstar run codex              # or: northstar run gemini
+```
+
+To just type `codex` or `gemini` instead, run `northstar init --aliases` once and open a new shell.
+
+**4. Allow it, once:**
+
+- **Codex:** run `/hooks` and trust northstar. Until then the tool and `$ns` work, but your goals are not sent with each prompt.
+- **Gemini:** if you use its trusted folders, trust the folder you are in. The tool and `/ns` load only in folders you trust.
+
+Next: [add your first goals](#add-your-first-goals).
+
+<details>
+<summary><b>Which terminals open the pane by themselves</b></summary>
+
+| Terminal | What happens |
+| --- | --- |
+| tmux, Zellij, WezTerm, iTerm2, Windows Terminal | The pane opens by itself |
+| kitty | The same, once `allow_remote_control` is on in its settings |
+| Visual Studio Code | Open a split terminal and run `northstar watch` |
+| Any other | Opens inside tmux if you have it; if not, run `northstar watch` in a second window |
+
+</details>
+
+<details>
+<summary><b>What <code>northstar init</code> adds, and its options</b></summary>
+
+Each agent gets:
+
+- the `update_goals` tool, so the agent can read and change your goals
+- a hook that sends your open goals with each prompt
+- a short note in `AGENTS.md` or `GEMINI.md` on when to use the tool
+- the `$ns` command in Codex (a skill) or the `/ns` command in Gemini. If you already have an `ns` of your own, yours is kept and this one is skipped
+
+| Option | What it does |
+| --- | --- |
+| `--dry-run` | Only show the changes |
+| `--agents codex` | Set up one agent |
+| `--dir <folder>` | Keep the goals in another folder |
+| `--aliases` | Make plain `codex` and `gemini` open the pane beside them |
+| `--yes` | Do not ask |
+
+</details>
+
+### Add your first goals
+
+In Claude Code and Gemini:
 
 ```
 /ns add @here Ship onboarding guide; Fix flaky login test
@@ -66,7 +157,28 @@ Answer `y` to add the marketplace, then pick **user** scope so the pane is there
 /ns focus 1
 ```
 
-### Upgrading from Waypoint
+In Codex, type `$ns` instead of `/ns`. The numbers are the ones shown in the pane, so use yours if you already have goals. The rest of the commands are in [Usage](#usage).
+
+### Update
+
+Update Northstar in every agent you use. From 0.8.0 on, changes made at the same moment are all kept, but only if every agent has it.
+
+**Claude Code:** run this in your terminal, then restart Claude Code:
+
+```
+claude plugin marketplace update northstar
+claude plugin update northstar@northstar
+```
+
+**Codex and Gemini:** run this, then restart them. Do the same when you switch to another Node version:
+
+```
+npm install -g northstar-goals@latest
+northstar init                   # says so if there is nothing to change
+```
+
+<details>
+<summary><b>Upgrading from Waypoint</b></summary>
 
 Northstar was called Waypoint before 0.5.0. Swap the old install for the new one:
 
@@ -77,6 +189,27 @@ Northstar was called Waypoint before 0.5.0. Swap the old install for the new one
 ```
 
 Your goals carry over: Northstar keeps reading `~/.waypoint` or `~/.claude-goals` until `~/.northstar` exists. Settings saved under the old name do not, so set them again with `/plugin`.
+
+</details>
+
+### Uninstall
+
+Your goals stay in both cases.
+
+**Claude Code:** run this inside Claude Code:
+
+```
+/plugin uninstall northstar@northstar
+```
+
+**Codex and Gemini:** run this in your terminal:
+
+```
+northstar init --remove
+npm uninstall -g northstar-goals
+```
+
+The first line restores each file from its backup and deletes the ones `init` made. If a file changed after `init`, only Northstar's part comes out.
 
 ## Features
 
@@ -98,9 +231,17 @@ Your goals carry over: Northstar keeps reading `~/.waypoint` or `~/.claude-goals
 - **Work on goals from one session.** `/northstar:work 1 3` has Claude gather context and ask you everything up front. Once you confirm, it dispatches one background agent per goal, with progress ticking into the pane as they finish.
 - **Ask about your log.** Claude answers "what did I do this week?" from your log.
 
+### What differs in Codex and Gemini
+
+- The pane is a split of your terminal, not part of the agent's own screen.
+- `/northstar:pull` and opening or closing a label (`@label`) work only in Claude Code.
+- You can't click in the pane yet, and work in progress does not spin.
+- Summaries show in the chat, not in the pane, and the agent writes the update itself from the log.
+- The pane uses plain terminal colours, so it looks a little different from the one in Claude Code.
+
 ## Usage
 
-`/ns` is short for `/northstar`: both run the same command, so `/northstar tick 3.2` works too.
+Type `/ns` in Claude Code and Gemini, and `$ns` in Codex: `/ns tick 3.2` is `$ns tick 3.2` there. In Claude Code, `/ns` is short for `/northstar`, so `/northstar tick 3.2` works too.
 
 | Command | What it does |
 | --- | --- |
@@ -130,17 +271,17 @@ Your goals carry over: Northstar keeps reading `~/.waypoint` or `~/.claude-goals
 | `/northstar:work 1 3` | Plan and dispatch work on goals #1 and #3 (see below) |
 | `/northstar:work 2.4 2.5 workflow` | Work on chosen sub-tasks only, run as workflows |
 | `/ns done-list` | List finished goals |
-| `/ns` | Open the pane and show help |
+| `/ns` | Claude Code: open the pane and show help. Codex and Gemini: list your open goals |
 
 Goal numbers (`#3`) are permanent: they never shift when other goals are added or removed. Sub-tasks are `goal.sub` (`3.2`).
 
-In the pane, a goal row sets focus and a sub-task row ticks it, by click or keyboard.
+In the Claude Code pane, a goal row sets focus and a sub-task row ticks it, by click or keyboard.
 
-**Ask Claude** in plain words: "add a goal to review the PR for this repo", "tick the screenshots sub-task", "write my standup". Claude uses the plugin's `update_goals` tool, which takes the same commands.
+**Ask your agent** in plain words: "add a goal to review the PR for this repo", "tick the screenshots sub-task", "write my standup". It uses the `update_goals` tool, which takes the same commands.
 
 ## Working on goals
 
-`/northstar:work <n|n.m> … [agents|workflow]` (a skill that ships with the plugin) turns this session into an orchestrator. Pass whole goals (`1 3`), chosen sub-tasks (`2.4 2.5`), or both:
+In Claude Code, `/northstar:work <n|n.m> … [agents|workflow]` (a skill that ships with the plugin) turns this session into an orchestrator. Pass whole goals (`1 3`), chosen sub-tasks (`2.4 2.5`), or both:
 
 1. **Align.** Claude reads what it can from the code, docs and tools, adds sub-tasks to any goal without them, then asks you every question it needs answered, in one message.
 2. **Dispatch.** Once you confirm, it starts one background agent per goal, or one workflow per goal with `workflow` (or the `dispatch` setting), each with a self-contained brief. Each agent ticks its sub-tasks in the pane as it finishes them, and stops to report a question rather than guess.
@@ -176,20 +317,9 @@ In the pane, a goal row sets focus and a sub-task row ticks it, by click or keyb
 
 `week` and date ranges group everything by label.
 
-## How it works
-
-- **Files.** Everything lives in one folder (default `~/.northstar`; an install from before the rename keeps reading `~/.waypoint` or `~/.claude-goals`):
-  - `goals.json`: the current goals.
-  - `log/YYYY-MM.jsonl`: one line per change, one file per month.
-  - `lock/`: a few tiny files that make saves take turns. Nothing of yours is in it.
-
-  Plain files, so you can back them up, sync them or grep them. They survive reinstalling the plugin.
-- **Labels.** `@here` resolves to the folder name of the repo's main checkout (`git rev-parse --git-common-dir`), so worktrees share a label. Outside git it is the current folder's name.
-- **Focus.** One Now goal per session. A new session starts with none, and Claude sets it from the first prompt that clearly belongs to a goal (or use `/ns focus`); a tab that hasn't prompted for 4 hours drops off the other tabs' lists.
-- **Finished goals** stay in the pane, green, on the day they were finished, then leave it. They stay in the log, the summaries and `/ns done-list`.
-- **Many sessions at once.** Claude Code, Codex and Gemini sessions take turns to save, so changes made at the same moment are all kept. If one crashes while saving, the next waits about three seconds and carries on. If a change can't be saved, you are told. Every open pane picks up changes from other sessions within a few seconds. This needs Northstar 0.8.0 or newer everywhere: version 0.7.1 of the plugin does not take turns, so [update both](#update).
-
 ## Configuration
+
+### Claude Code settings
 
 Run `/plugin`, open **northstar**, and set:
 
@@ -204,121 +334,31 @@ Run `/plugin`, open **northstar**, and set:
 | `autoPull` | `false` | Pull once on your first prompt of the day; the card still waits for your press |
 | `parkDays` | `3` | Working days without a change before an open goal moves to Parked |
 
-The pane docks beside the chat in the fullscreen layout on a terminal at least 110 columns wide. To have that in every session, with no flag to remember, add this to `~/.claude/settings.json`:
+### Codex and Gemini settings
 
-```json
-{ "env": { "CLAUDE_CODE_NO_FLICKER": "1" } }
-```
+Set these in your shell:
 
-Otherwise it shows above the prompt. Run `/ns` once: from then on the pane docks by itself from 110 columns (144 before you have opened it). Drag its edge to resize it; your width is kept.
-
-## Codex and Gemini
-
-The same goals, from Codex CLI and Gemini CLI. All three agents share one goals list.
-
-### 1. Install
-
-You need Node 22 or newer.
-
-```
-npm install -g northstar-goals
-```
-
-Or from source: `git clone https://github.com/AhmedHisham552/northstar && cd northstar && npm install && npm link`. Keep that folder, as the setup points at it.
-
-### 2. Set up
-
-```
-northstar init                   # shows each file it will change, then asks
-```
-
-It finds Codex and Gemini and gives each one:
-
-- the `update_goals` tool, so the agent can read and change your goals
-- a hook that sends your open goals with each prompt
-- a short note in `AGENTS.md` or `GEMINI.md` on when to use the tool
-- the `$ns` command in Codex (a skill) or the `/ns` command in Gemini. If you already have an `ns` of your own, yours is kept and this one is skipped
-
-| Option | What it does |
+| Variable | What it does |
 | --- | --- |
-| `--dry-run` | Only show the changes |
-| `--agents codex` | Set up one agent |
-| `--dir <folder>` | Keep the goals in another folder |
-| `--aliases` | Make plain `codex` and `gemini` open the pane beside them |
-| `--yes` | Do not ask |
+| `NORTHSTAR_DIR` | Folder for `goals.json` and `log/` |
+| `NORTHSTAR_WORK_WEEK=mon-fri` | Working days for `yesterday` and `week` |
+| `NORTHSTAR_PARK_DAYS=5` | Working days without a change before an open goal moves to Parked |
+| `NORTHSTAR_AUTO_UPDATE=0` | Stop sending your goals with each prompt |
 
-**Codex, once:** start it, run `/hooks` and trust northstar. Until then the tool and `$ns` work, but your goals are not sent with each prompt.
+If you move the goals folder, move it for every agent, or they stop sharing one list.
 
-**Gemini:** if you use its trusted folders, the tool and `/ns` load only in folders you trust.
+## How it works
 
-### 3. Run
+- **Files.** Everything lives in one folder (default `~/.northstar`; an install from before the rename keeps reading `~/.waypoint` or `~/.claude-goals`):
+  - `goals.json`: the current goals.
+  - `log/YYYY-MM.jsonl`: one line per change, one file per month.
+  - `lock/`: a few tiny files that make saves take turns. Nothing of yours is in it.
 
-```
-northstar run codex              # or: northstar run gemini
-```
-
-This starts the agent with the pane on its right. To just type `codex` or `gemini` instead, run `northstar init --aliases` once and open a new shell.
-
-| Terminal | What happens |
-| --- | --- |
-| tmux, Zellij, WezTerm, iTerm2, Windows Terminal | The pane opens by itself |
-| kitty | The same, once `allow_remote_control` is on in its settings |
-| Visual Studio Code | Open a split terminal and run `northstar watch` |
-| Any other | Opens inside tmux if you have it; if not, run `northstar watch` in a second window |
-
-### 4. Use it
-
-Type `$ns` in Codex or `/ns` in Gemini, then a command from [Usage](#usage):
-
-| Codex | Gemini | What it does |
-| --- | --- | --- |
-| `$ns add @here Write docs` | `/ns add @here Write docs` | Add a goal to the repo you are in |
-| `$ns tick 3.2` | `/ns tick 3.2` | Tick sub-task 3.2 |
-| `$ns yesterday` | `/ns yesterday` | Your standup for the last working day |
-
-On its own, `$ns` or `/ns` lists your open goals. Plain words work too: "tick the screenshots sub-task".
-
-### Update
-
-```
-npm install -g northstar-goals@latest
-northstar init                   # says so if there is nothing to change
-```
-
-Restart Codex and Gemini afterwards. Run both lines again when you switch to another Node version, too. From source, run `git pull && npm install && northstar init` in the folder.
-
-If you also use the Claude Code plugin, update it as well, then restart Claude Code:
-
-```
-claude plugin marketplace update northstar
-claude plugin update northstar@northstar
-```
-
-### Undo
-
-```
-northstar init --remove
-```
-
-This restores each file from its backup and deletes the ones `init` made. If a file changed after `init`, only Northstar's part comes out. Your goals stay. To remove the command too, run `npm uninstall -g northstar-goals` after this.
-
-### Known limits
-
-- The pane is a split of your terminal, not part of the agent's own screen.
-- `/northstar:pull` and opening or closing a label (`@label`) work only in Claude Code.
-- You can't click in the pane yet, and work in progress does not spin.
-- Summaries show in the chat, not in the pane, and the agent writes the update itself from the log.
-- The pane uses plain terminal colours, so it looks a little different from the one in Claude Code.
-- The `/plugin` settings do not apply here. Set these in your shell instead: `NORTHSTAR_DIR` (goals folder), `NORTHSTAR_WORK_WEEK=mon-fri`, `NORTHSTAR_PARK_DAYS=5`, and `NORTHSTAR_AUTO_UPDATE=0` to stop sending goals with each prompt.
-
-### Try it without touching your real setup
-
-```
-T=$(mktemp -d)
-HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns northstar init --yes --agents codex,gemini
-find $T -type f
-HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns northstar init --remove
-```
+  Plain files, so you can back them up, sync them or grep them. They survive reinstalling the plugin.
+- **Labels.** `@here` resolves to the folder name of the repo's main checkout (`git rev-parse --git-common-dir`), so worktrees share a label. Outside git it is the current folder's name.
+- **Focus.** One Now goal per session. A new session starts with none, and Claude sets it from the first prompt that clearly belongs to a goal (or use `/ns focus`); a tab that hasn't prompted for 4 hours drops off the other tabs' lists.
+- **Finished goals** stay in the pane, green, on the day they were finished, then leave it. They stay in the log, the summaries and `/ns done-list`.
+- **Many sessions at once.** Claude Code, Codex and Gemini sessions take turns to save, so changes made at the same moment are all kept. If one crashes while saving, the next waits about three seconds and carries on. If a change can't be saved, you are told. Every open pane picks up changes from other sessions within a few seconds. This needs Northstar 0.8.0 or newer everywhere: version 0.7.1 of the plugin does not take turns, so [update it everywhere](#update).
 
 ## Data and privacy
 
@@ -331,7 +371,9 @@ Your goals and log are stored on your machine, in `dataDir`. These parts go to t
 
 ## Troubleshooting
 
-- **The pane is not beside the chat.** Use the fullscreen layout (above) and a terminal at least 110 columns wide, or open the pane with `/ns`.
+- **The pane is not beside the chat in Claude Code.** Check [step 2 of the setup](#claude-code) and that the terminal is at least 110 columns wide, or open the pane with `/ns`.
+- **The pane does not open beside Codex or Gemini.** Run `northstar watch` in a second window or split.
+- **Codex does not know your goals.** Run `/hooks` in Codex and trust northstar.
 - **The circles look misaligned.** Some fonts draw `◔ ◑ ◕` at a different width. Please open an issue with your terminal and font.
 - **My v0.1 goals are gone.** v0.2 imports them once, on its first start, into the `dataDir` set at that moment. If you changed `dataDir` later, move the files from the old folder into the new one.
 
@@ -348,6 +390,22 @@ claude plugin test .
 The code is a Claude Code hooks module in `hooks/`. `register.tsx` wires the events, and the logic is in plain modules: `model.ts`, `parse.ts`, `store.ts`, `label.ts`, `summary.ts`, `ops.ts` (what each command does) and `view.tsx`, each with a `*.test.ts` beside it.
 
 The Codex and Gemini command is in `cli/`, on top of the same modules: `npm run build` bundles it into `dist/northstar.js`, and `bun test cli` runs its tests (`*.spec.ts`, so `claude plugin test` leaves them alone).
+
+To install the Codex and Gemini command from source, run this in the folder, and keep the folder, as the setup points at it:
+
+```
+npm install && npm link
+northstar init
+```
+
+To update it later, run `git pull && npm install && northstar init` there. To try `init` without touching your real setup:
+
+```
+T=$(mktemp -d)
+HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns northstar init --yes --agents codex,gemini
+find $T -type f
+HOME=$T CODEX_HOME=$T/.codex NORTHSTAR_DIR=$T/ns northstar init --remove
+```
 
 ## Contributing
 
