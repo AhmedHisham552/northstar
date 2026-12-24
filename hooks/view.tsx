@@ -52,9 +52,10 @@ export function follow(old: View | null, v: View): View {
   return a === b ? v : { ...v, flipped: (v.flipped ?? []).filter(k => k !== goalKey(a!) && k !== goalKey(b!)) }
 }
 
-// One row in parts: mark, number and tracker key subtle, text, note on the right, flush. right '' only fills the row, for arrows after it.
-type Parts = { mark: string; num?: string; text: string; right?: string; indent?: string; key?: string; markColor?: string; bold?: boolean; dim?: boolean }
+// One row in parts: mark, number dim, tracker key, text, note on the right, flush. Dim, not the theme's subtle, which can be as bright as text. right '' only fills the row, for arrows after it.
+type Parts = { mark: string; num?: string; text: string; right?: string; indent?: string; key?: string; markColor?: string; textColor?: string; rightColor?: string; bold?: boolean; dim?: boolean }
 const KEY_ROOM = 8
+const WAIT = 'warning'
 function parts(ui: Els, p: Parts, width: number) {
   const { Text } = ui
   const lead = `${p.indent ?? ''}${p.mark} ${p.num ? `${p.num} ` : ''}`
@@ -64,23 +65,23 @@ function parts(ui: Els, p: Parts, width: number) {
   const room = Math.max(1, left - key.length)
   return [
     p.indent ?? '',
-    <Text color={p.markColor ?? 'subtle'}>{p.mark}</Text>,
+    <Text color={p.markColor} dimColor={!p.markColor}>{p.mark}</Text>,
     ' ',
-    ...(p.num ? [<Text color="subtle">{p.num}</Text>, ' '] : []),
-    ...(key ? [<Text color="subtle">{key}</Text>] : []),
-    <Text dimColor={p.dim} bold={p.bold}>{p.right === undefined ? fit(p.text, room) : fit(p.text, room).padEnd(room + (p.right ? 1 : 0))}</Text>,
-    ...(p.right ? [<Text color="subtle">{p.right}</Text>] : []),
+    ...(p.num ? [<Text dimColor>{p.num}</Text>, ' '] : []),
+    ...(key ? [<Text color="suggestion">{key}</Text>] : []),
+    <Text color={p.textColor} dimColor={p.dim} bold={p.bold}>{p.right === undefined ? fit(p.text, room) : fit(p.text, room).padEnd(room + (p.right ? 1 : 0))}</Text>,
+    ...(p.right ? [<Text color={p.rightColor} dimColor={!p.rightColor}>{p.right}</Text>] : []),
   ]
 }
 
-const note = (ui: Els, text: string, width: number) => <ui.Text color="subtle">{fit(text, width)}</ui.Text>
+const note = (ui: Els, text: string, width: number) => <ui.Text dimColor>{fit(text, width)}</ui.Text>
 
 // ↑ ↓ on the right of a row while reordering; a · holds the place of an arrow that can't move.
 const ARROWS = 4
 function arrowRow(ui: Els, row: unknown[], key: string, up: (() => void) | null, down: (() => void) | null) {
   const { Box, Text, Button } = ui
   const arrow = (k: string, glyph: string, fn: (() => void) | null) =>
-    fn ? <Button key={`${k}${key}`} plain onPress={fn}><Text color={ACCENT}>{glyph}</Text></Button> : <Text color="subtle">·</Text>
+    fn ? <Button key={`${k}${key}`} plain onPress={fn}><Text color={ACCENT}>{glyph}</Text></Button> : <Text dimColor>·</Text>
   return (
     <Box>
       <Text>{row}</Text>
@@ -98,7 +99,9 @@ function stepRows(ui: Els, g: Goal, steps: Goal['subs'], width: number, act: Act
     const spin = s.done ? null : act.spin(`${g.id}.${s.id}`)
     const wait = s.done ? undefined : s.wait
     const ordering = act.ordering && !s.done
-    const cells = parts(ui, { indent, mark: s.done ? '✓' : spin ?? (wait ? '‖' : '○'), num: `${g.id}.${s.id}`, text: s.text, dim: s.done || !!wait, ...(s.key ? { key: s.key } : {}), ...(s.done || (wait && !spin) ? {} : { markColor: ACCENT }), ...(ordering ? { right: '' } : wait && !parked ? { right: 'waiting' } : {}) }, ordering ? width - ARROWS : width)
+    // Terminals may draw ⏸ two cells wide: it starts a cell early, so the number stays clear of it and in line.
+    const paused = !!wait && !spin
+    const cells = parts(ui, { indent: paused ? indent.slice(1) : indent, mark: s.done ? '✓' : spin ?? (paused ? '⏸ ' : '○'), num: `${g.id}.${s.id}`, text: s.text, dim: s.done || !!wait, ...(s.key ? { key: s.key } : {}), markColor: s.done ? 'success' : paused ? WAIT : ACCENT, ...(ordering ? { right: '' } : wait && !parked ? { right: 'waiting', rightColor: WAIT } : {}) }, ordering ? width - ARROWS : width)
     const among = steps.map(x => x.id)
     const row = ordering ? (
       arrowRow(ui, cells, `${g.id}.${s.id}`, i > 0 ? () => act.order(g.id, s.id, 'up', among) : null, i < steps.length - 1 ? () => act.order(g.id, s.id, 'down', among) : null)
@@ -132,7 +135,11 @@ function goalTree(ui: Els, v: Shown, g: Goal, width: number, act: Act, among: nu
   const done = g.subs.filter(s => s.done)
   const spin = act.spin(`${g.id}`) ?? (open ? null : left.map(s => act.spin(`${g.id}.${s.id}`)).find(Boolean))
   const arrows = act.ordering && among.length > 0
-  const row = parts(ui, { indent: parked ? '  ' : '', mark: spin || (now ? '▶' : open ? '▾' : '▸'), num: `#${g.id}`, text: g.text, right: arrows ? '' : parked ? `${parked.days}d` : leftOf(g), ...(parked ? { dim: true } : { bold: true }), ...(now || spin ? { markColor: ACCENT } : {}), ...(g.key ? { key: g.key } : {}) }, arrows ? width - ARROWS : width)
+  const right = parked ? `${parked.days}d` : leftOf(g)
+  // An open goal that is not this session's offers to become it, before the count.
+  const pick = open && !now && act.focus && !act.ordering ? (width < 44 ? '▶' : '▶ work on this') : ''
+  const tail = pick && right ? `  ${right}` : ''
+  const row = parts(ui, { indent: parked ? '  ' : '', mark: spin || (now ? '▶' : open ? '▾' : '▸'), num: `#${g.id}`, text: g.text, right: arrows || pick ? '' : right, ...(parked ? { dim: true } : { bold: true }), ...(now ? { textColor: ACCENT } : {}), ...(now || spin ? { markColor: ACCENT } : {}), ...(g.key ? { key: g.key } : {}) }, arrows ? width - ARROWS : pick ? width - pick.length - tail.length - 1 : width)
   const i = among.indexOf(g.id)
   const indent = parked ? '    ' : '  '
   const next = parked ? '' : nextLine(g)
@@ -140,7 +147,14 @@ function goalTree(ui: Els, v: Shown, g: Goal, width: number, act: Act, among: nu
     <Box flexDirection="column">
       {arrows
         ? arrowRow(ui, row, `${g.id}`, i > 0 ? () => act.order(g.id, undefined, 'up', among) : null, i < among.length - 1 ? () => act.order(g.id, undefined, 'down', among) : null)
-        : act.ordering ? <Text>{row}</Text> : <Button key={`g${g.id}`} plain onPress={() => act.toggle(goalKey(g.id))}>{row}</Button>}
+        : act.ordering ? <Text>{row}</Text> : pick ? (
+          <Box>
+            <Button key={`g${g.id}`} plain onPress={() => act.toggle(goalKey(g.id))}>{row}</Button>
+            <Text> </Text>
+            <Button key={`f${g.id}`} plain onPress={() => act.focus!(g.id)}><Text color={ACCENT}>▶</Text><Text dimColor>{pick.slice(1)}</Text></Button>
+            <Text dimColor>{tail}</Text>
+          </Box>
+        ) : <Button key={`g${g.id}`} plain onPress={() => act.toggle(goalKey(g.id))}>{row}</Button>}
       {open && now && g.detail && <Box paddingLeft={2}><Text dimColor wrap="wrap">{fit(g.detail, width * 4)}</Text></Box>}
       {/* A goal that waits as a whole says so open or closed. */}
       {next && (!open || g.wait) && note(ui, `  ${next}`, width)}
@@ -154,12 +168,9 @@ function goalTree(ui: Els, v: Shown, g: Goal, width: number, act: Act, among: nu
       {open && isFlipped(v, doneKey(g.id)) && stepRows(ui, g, done, width, act, `${indent}  `)}
       {open && parked?.why === 'no next step' && (
         <Box>
-          <Text color="subtle">{`${indent}${width < 27 ? '' : 'no next step · '}`}</Text>
+          <Text dimColor>{`${indent}${width < 27 ? '' : 'no next step · '}`}</Text>
           <Button key={`pn${g.id}`} plain onPress={() => act.fill(`/ns sub ${g.id} `)}><Text color={ACCENT}>add one</Text></Button>
         </Box>
-      )}
-      {open && !now && act.focus && !act.ordering && (
-        <Button key={`f${g.id}`} plain onPress={() => act.focus!(g.id)}>{indent}<Text color={ACCENT}>▶</Text><Text color="subtle"> work on this</Text></Button>
       )}
     </Box>
   )
@@ -168,7 +179,7 @@ function goalTree(ui: Els, v: Shown, g: Goal, width: number, act: Act, among: nu
 // A heading that opens and closes its section, with how many are in it.
 const section = (ui: Els, act: Act, key: string, toggle: string, name: string, open: boolean, n: number, width: number) => (
   <ui.Button key={key} plain onPress={() => act.toggle(toggle)}>
-    <ui.Text color="subtle">{`${open ? '▾' : '▸'} ${name}`.padEnd(width - String(n).length) + n}</ui.Text>
+    <ui.Text dimColor>{`${open ? '▾' : '▸'} ${name}`.padEnd(width - String(n).length) + n}</ui.Text>
   </ui.Button>
 )
 
@@ -179,7 +190,7 @@ function cardButtons(ui: Els, yes: [string, string, () => void], no: [string, st
     <Box paddingLeft={2}>
       <Button key={yes[0]} plain onPress={yes[2]}><Text color={ACCENT} bold>{yes[1]}</Text></Button>
       <Text>  </Text>
-      <Button key={no[0]} plain onPress={no[2]}><Text color="subtle">{no[1]}</Text></Button>
+      <Button key={no[0]} plain onPress={no[2]}><Text dimColor>{no[1]}</Text></Button>
     </Box>
   )
 }
@@ -200,9 +211,9 @@ function pullCard(ui: Els, v: Shown, width: number, act: Act) {
     <Button key={`p${i.key}`} plain onPress={() => act.pick(i.key)}>
       <Text color={i.skip ? 'subtle' : 'success'}>{i.skip ? '[ ]' : '[✓]'}</Text>
       {' '}
-      <Text color="subtle">{i.key.padEnd(keyW + 2)}</Text>
+      <Text dimColor>{i.key.padEnd(keyW + 2)}</Text>
       <Text dimColor={i.skip}>{fit(i.text, Math.max(1, inner - keyW - rightW - 7)).padEnd(Math.max(1, inner - keyW - rightW - 7) + 1)}</Text>
-      <Text color="subtle">{where(i).padStart(rightW)}</Text>
+      <Text dimColor>{where(i).padStart(rightW)}</Text>
     </Button>
   )
   const count = [`${tasks.length} task${tasks.length === 1 ? '' : 's'} not in your goals`, ...(links.length ? [`${links.length} parent${links.length === 1 ? '' : 's'}`] : [])].join(' · ')
@@ -210,11 +221,11 @@ function pullCard(ui: Els, v: Shown, width: number, act: Act) {
     <Box flexDirection="column" marginBottom={1}>
       <Box flexDirection="column" borderStyle="round" borderColor="subtle" paddingX={1}>
         <Text color={ACCENT} bold>{fit(`Assigned to you · ${p.source}`, inner)}</Text>
-        <Box marginBottom={1}><Text color="subtle">{fit(count, inner)}</Text></Box>
+        <Box marginBottom={1}><Text dimColor>{fit(count, inner)}</Text></Box>
         {tasks.map(row)}
         {links.length > 0 && (
           <Box flexDirection="column" marginTop={tasks.length ? 1 : 0}>
-            <Text color="subtle">{fit('Parents of your goals', inner)}</Text>
+            <Text dimColor>{fit('Parents of your goals', inner)}</Text>
             {links.map(row)}
           </Box>
         )}
@@ -284,7 +295,7 @@ function todayTree(ui: Els, v: Shown, width: number, act: Act) {
         ))}
       {open && act.focus && items.length > TODAY_ROWS && (
         <Button key="all" plain onPress={() => act.toggle(ALL)}>
-          <Text color="subtle">{all ? '    show less' : `    +${items.length - TODAY_ROWS} more`}</Text>
+          <Text dimColor>{all ? '    show less' : `    +${items.length - TODAY_ROWS} more`}</Text>
         </Button>
       )}
     </Box>
@@ -305,7 +316,7 @@ export function paneTree(ui: Els, v: Shown, width: number, base: Act) {
     <Box marginBottom={1}>
       <Text color={ACCENT} bold>{fit('✦ Northstar', room - 1).padEnd(room)}</Text>
       {open.length ? <Button key="order" plain onPress={() => act.toggle(ORDER)}><Text color={ordering ? ACCENT : 'subtle'}>{toggle}</Text></Button> : <Text>{' '.repeat(toggle.length)}</Text>}
-      <Text color="subtle">{count}</Text>
+      <Text dimColor>{count}</Text>
     </Box>
   )
   if (!open.length)
@@ -314,8 +325,8 @@ export function paneTree(ui: Els, v: Shown, width: number, base: Act) {
         {header}
         {offerCard(ui, v, width, act)}
         {pullCard(ui, v, width, act)}
-        <Text color="subtle">{v.state.goals.length ? 'Nothing open.' : 'No goals yet.'}</Text>
-        <Text color="subtle">/ns add &lt;text&gt;</Text>
+        <Text dimColor>{v.state.goals.length ? 'Nothing open.' : 'No goals yet.'}</Text>
+        <Text dimColor>/ns add &lt;text&gt;</Text>
         <Text> </Text>
         {todayTree(ui, v, width, act)}
       </Box>
@@ -340,10 +351,10 @@ export function paneTree(ui: Els, v: Shown, width: number, base: Act) {
         const room = width - n.length
         return (
           <Box flexDirection="column" marginBottom={shut && closed(shown[i + 1]?.[0]) ? 0 : 1}>
-            {label === null || label === v.label ? <Text color={ACCENT}>{fit(name, width)}</Text> : (
+            {label === null || label === v.label ? <Text color="suggestion" bold>{fit(name, width)}</Text> : (
               <Button key={`l${label}`} plain onPress={() => act.toggle(label)}>
-                <Text color={ACCENT}>{shut ? fit(`▸ ${name}`, room - 1).padEnd(room) : fit(name, width)}</Text>
-                {shut && <Text color="subtle">{n}</Text>}
+                <Text color="suggestion" bold>{shut ? fit(`▸ ${name}`, room - 1).padEnd(room) : fit(name, width)}</Text>
+                {shut && <Text dimColor>{n}</Text>}
               </Button>
             )}
             {!shut && list.map(g => goalTree(ui, v, g, width, act, list.map(x => x.id)))}
@@ -381,7 +392,7 @@ export function summaryTree(ui: Els, text: string) {
               </Text>
             )
           }
-          return <Text color="subtle" bold>{l}</Text>
+          return <Text dimColor bold>{l}</Text>
         })}
       </Box>
       {post && (

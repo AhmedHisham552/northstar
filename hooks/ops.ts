@@ -23,7 +23,7 @@ export const HELP = [
   '/ns did <what you did>        log ad-hoc work under Done today',
   '/ns undo [n]                  remove logged item n (default: the newest)',
   '/ns up | down | top <n|n.m>   reorder (or ⇅ in the pane)',
-  '/ns wait <n|n.m> <on what>    mark it blocked on someone (‖); unwait <n|n.m>',
+  '/ns wait <n|n.m> <on what>    mark it blocked on someone (⏸); unwait <n|n.m>',
   '/ns yes | no                  accept or dismiss the card in the pane',
   '/northstar:pull               bring in tasks assigned to you (Task source option)',
   '/ns @label                    open / close a label in the pane',

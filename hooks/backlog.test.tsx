@@ -171,11 +171,11 @@ test('the pane shows Parked last with days and waits, and the pull card with its
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount(PANE(surface))
     expect(await button(ui, 'parked')).toMatch(/^▾ Parked +2$/)
-    expect(await button(ui, 'g2')).toMatch(/^  ▾ #2 Platform +6d$/)
-    expect(await button(ui, 's2.1')).toContain('‖ 2.1 Events')
+    expect(await button(ui, 'g2')).toMatch(/^  ▾ #2 Platform +$/)
+    expect(await button(ui, 's2.1')).toContain('⏸  2.1 Events')
     expect(await text(ui, /waiting on events from product/)).toBe('      waiting on events from product')
     expect(await button(ui, 'pn3')).toBe('add one')
-    expect(await button(ui, 'f2')).toBe('    ▶ work on this')
+    expect(await button(ui, 'f2')).toBe('▶')
     expect(await text(ui, /^my-app$/)).toBeUndefined() // parked goals leave their label group
     expect(await text(ui, /Assigned to you · Jira/)).toBe('Assigned to you · Jira')
     expect(await button(ui, 'pPROJ-2')).toMatch(/^\[✓\] PROJ-2  Forecast model +#1$/)
