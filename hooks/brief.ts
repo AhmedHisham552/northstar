@@ -36,22 +36,27 @@ export type BriefExtra = { parked?: Parked[]; nudge?: boolean; pull?: boolean; o
 
 const why = (p: Parked) => (p.why === 'idle' ? `untouched for ${p.days} working days` : p.why === 'waiting' ? `waiting, ${p.days} working days since the last change` : 'every sub-task is done but the goal is open')
 
-// Added to Claude's instructions each turn so it can keep the tracker current.
-export function goalsBrief(v: Shown, x: BriefExtra = {}): string {
+// The open goals and their sub-tasks as text.
+export function goalLines(v: Shown, x: BriefExtra = {}): string[] {
   const now = focused(v)
-  const open = v.state.goals.filter(g => !g.doneAt)
-  const lines = open.flatMap(g => [
+  const lines = v.state.goals.filter(g => !g.doneAt).flatMap(g => [
     `#${g.id} ${g.key ? `${g.key} ` : ''}${g.text} [${labelKey(g.label)}]${g === now ? ' (NOW)' : x.others?.includes(g.id) ? ' (NOW in another session)' : ''}${amount(g) ? ` ${amount(g)}` : ''}`,
     ...(g.detail ? [`  details: ${g === now ? g.detail : cut(g.detail, 200)}`] : []),
     ...(g.wait ? [`  waiting on ${g.wait.on} since ${g.wait.since.slice(0, 10)}`] : []),
     ...g.subs.map(s => `  ${g.id}.${s.id} [${s.done ? 'x' : ' '}] ${s.key ? `${s.key} ` : ''}${s.text}${!s.done && s.wait ? ` (waiting on ${s.wait.on} since ${s.wait.since.slice(0, 10)})` : ''}`),
   ])
+  return lines.length ? lines : ['(no open goals)']
+}
+
+// Added to Claude's instructions each turn so it can keep the tracker current.
+export function goalsBrief(v: Shown, x: BriefExtra = {}): string {
+  const now = focused(v)
   const parked = x.parked ?? []
   const t = shownToday(v.state, v.today)
   const adhoc = t?.items.filter(i => i.id !== undefined) ?? []
   return [
     "The user's goals (Northstar plugin). This session's repo label is " + `"${v.label}".`,
-    ...(lines.length ? lines : ['(no open goals)']),
+    ...goalLines(v, x),
     ...(adhoc.length ? ['', 'Ad-hoc work logged today (id, text):', ...adhoc.map(i => `  ${i.id} ${i.text}`)] : []),
     ...(t?.suggest ? [`Grouping card waiting in the pane: "${t.suggest.title}" (${t.suggest.ids.join(', ')})`] : []),
     ...(t?.offer ? [`Goal card waiting in the pane: "${t.offer.title}"`] : []),

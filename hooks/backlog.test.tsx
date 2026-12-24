@@ -205,7 +205,7 @@ test('options: with Jira, pull lists the steps, tracked keys and open goals, and
   on('env.get', () => ({ value: '/home/u' }))
   on('fs.exists', (_, e) => ({ value: files.has(e.path) || [...files.keys()].some(k => k.startsWith(e.path + '/')) }))
   on('fs.read', (_, e) => ({ value: files.get(e.path) ?? '' }))
-  on('fs.write', (_, e) => (files.set(e.path, e.text), { value: undefined }))
+  on('fs.write', (_, e) => (files.set(e.path, e.text), { value: e.ifVersion === undefined ? undefined : { isSet: true, version: 1 } }))
   on('fs.list', () => ({ value: [] }))
   on('clock.now', () => ({ value: new Date(2026, 10, 18, 10).getTime() }))
   const r = (await $.tool.call({ tool: 'mcp__northstar__update_goals', command: 'pull' } as never)) as unknown as { result?: string }

@@ -1,0 +1,46 @@
+{
+  "name": "northstar-goals",
+  "version": "0.8.0",
+  "description": "Northstar: a goals pane for Codex CLI and Gemini CLI, on the same goals list as its Claude Code plugin",
+  "keywords": [
+    "goals",
+    "tasks",
+    "standup",
+    "terminal",
+    "codex",
+    "gemini-cli",
+    "claude-code",
+    "mcp"
+  ],
+  "homepage": "https://github.com/AhmedHisham552/northstar#readme",
+  "bugs": {
+    "url": "https://github.com/AhmedHisham552/northstar/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AhmedHisham552/northstar.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "northstar": "dist/northstar.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "esbuild cli/main.ts --bundle --platform=node --format=esm --jsx-factory=h --jsx-fragment=Fragment --banner:js='#!/usr/bin/env node' --external:ink --external:react --outfile=dist/northstar.js",
+    "prepare": "npm run build",
+    "test:cli": "bun test cli"
+  },
+  "dependencies": {
+    "ink": "^8.0.0",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
