@@ -396,3 +396,13 @@ test('lock: one left by a crashed process holds the others up for a few seconds 
   expect(took).toBeGreaterThan(2500)
   expect(took).toBeLessThan(6000)
 }, 60_000)
+
+test('--help after any subcommand prints the usage and does nothing else', () => {
+  const w = world()
+  for (const args of [['init', '--yes', '--agents', 'codex,gemini', '--help'], ['init', '--remove', '-h'], ['watch', '--help'], ['run', '--help']]) {
+    const r = cli(w, args)
+    expect(r.status).toBe(0)
+    expect(r.stdout).toStartWith('northstar: the goals pane')
+  }
+  expect(readdirSync(w.root)).toEqual(['shop'])
+})

@@ -17,6 +17,8 @@ const USAGE = `northstar: the goals pane for Codex CLI and Gemini CLI
   northstar hook <codex|gemini>    the per-prompt goals brief (agents run it)`
 
 async function main(): Promise<number> {
+  // After `run <agent>`, --help belongs to the agent.
+  if ((cmd === 'run' ? args.slice(0, 1) : args).some(a => a === '--help' || a === '-h')) return console.log(USAGE), 0
   switch (cmd) {
     case 'mcp':
       return await (await import('./mcp')).serve(), 0
