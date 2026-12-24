@@ -62,8 +62,6 @@ Set up each agent you use. They all share the same goals.
 
 ### Claude Code
 
-You need version 2.1.333 or newer. On an older one the pane may not appear, and two sessions saving at once can lose a change.
-
 **1. Install.** Run this inside Claude Code:
 
 ```
@@ -161,7 +159,7 @@ In Codex, type `$ns` instead of `/ns`. The numbers are the ones shown in the pan
 
 ### Update
 
-Update Northstar in every agent you use. From 0.8.0 on, changes made at the same moment are all kept, but only if every agent has it.
+Update it in every agent you use.
 
 **Claude Code:** run this in your terminal, then restart Claude Code:
 
@@ -176,21 +174,6 @@ claude plugin update northstar@northstar
 npm install -g northstar-goals@latest
 northstar init                   # says so if there is nothing to change
 ```
-
-<details>
-<summary><b>Upgrading from Waypoint</b></summary>
-
-Northstar was called Waypoint before 0.5.0. Swap the old install for the new one:
-
-```
-/plugin uninstall waypoint@waypoint
-/plugin marketplace remove waypoint
-/plugin install northstar --marketplace AhmedHisham552/northstar
-```
-
-Your goals carry over: Northstar keeps reading `~/.waypoint` or `~/.claude-goals` until `~/.northstar` exists. Settings saved under the old name do not, so set them again with `/plugin`.
-
-</details>
 
 ### Uninstall
 
@@ -209,7 +192,7 @@ northstar init --remove
 npm uninstall -g northstar-goals
 ```
 
-The first line restores each file from its backup and deletes the ones `init` made. If a file changed after `init`, only Northstar's part comes out.
+The first line undoes what `northstar init` changed.
 
 ## Features
 
@@ -349,7 +332,7 @@ If you move the goals folder, move it for every agent, or they stop sharing one 
 
 ## How it works
 
-- **Files.** Everything lives in one folder (default `~/.northstar`; an install from before the rename keeps reading `~/.waypoint` or `~/.claude-goals`):
+- **Files.** Everything lives in one folder (default `~/.northstar`):
   - `goals.json`: the current goals.
   - `log/YYYY-MM.jsonl`: one line per change, one file per month.
   - `lock/`: a few tiny files that make saves take turns. Nothing of yours is in it.
@@ -358,7 +341,7 @@ If you move the goals folder, move it for every agent, or they stop sharing one 
 - **Labels.** `@here` resolves to the folder name of the repo's main checkout (`git rev-parse --git-common-dir`), so worktrees share a label. Outside git it is the current folder's name.
 - **Focus.** One Now goal per session. A new session starts with none, and Claude sets it from the first prompt that clearly belongs to a goal (or use `/ns focus`); a tab that hasn't prompted for 4 hours drops off the other tabs' lists.
 - **Finished goals** stay in the pane, green, on the day they were finished, then leave it. They stay in the log, the summaries and `/ns done-list`.
-- **Many sessions at once.** Claude Code, Codex and Gemini sessions take turns to save, so changes made at the same moment are all kept. If one crashes while saving, the next waits about three seconds and carries on. If a change can't be saved, you are told. Every open pane picks up changes from other sessions within a few seconds. This needs Northstar 0.8.0 or newer everywhere: version 0.7.1 of the plugin does not take turns, so [update it everywhere](#update).
+- **Many sessions at once.** Claude Code, Codex and Gemini sessions take turns to save, so changes made at the same moment are all kept. If one crashes while saving, the next waits about three seconds and carries on. If a change can't be saved, you are told. Every open pane picks up changes from other sessions within a few seconds. This needs Northstar 0.8.0 or newer in every agent, so [update them together](#update).
 
 ## Data and privacy
 
@@ -375,7 +358,6 @@ Your goals and log are stored on your machine, in `dataDir`. These parts go to t
 - **The pane does not open beside Codex or Gemini.** Run `northstar watch` in a second window or split.
 - **Codex does not know your goals.** Run `/hooks` in Codex and trust northstar.
 - **The circles look misaligned.** Some fonts draw `◔ ◑ ◕` at a different width. Please open an issue with your terminal and font.
-- **My v0.1 goals are gone.** v0.2 imports them once, on its first start, into the `dataDir` set at that moment. If you changed `dataDir` later, move the files from the old folder into the new one.
 
 ## Development
 
