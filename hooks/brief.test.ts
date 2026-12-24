@@ -21,7 +21,7 @@ const state = build([
   { kind: 'done', goal: 2 },
   { kind: 'focus', goal: 1, label: null },
 ])
-const view = { state, label: 'shop', today: '2026-11-18', collapsed: [] }
+const view = { state, label: 'shop', today: '2026-11-18' }
 
 test('the brief lists open goals with sub-tasks and tells Claude when to update', () => {
   const b = goalsBrief(view)
@@ -68,7 +68,7 @@ test('a long goal gets the model title, else its first sentence cut to fit', () 
 
 test('details reach Claude and dispatched agents', () => {
   const s = build([{ kind: 'add', texts: ['Smarter track add'], details: ['the whole paragraph'], label: null }, { kind: 'focus', goal: 1, label: null }])
-  expect(goalsBrief({ state: s, label: 'shop', today: '2026-11-18', collapsed: [] })).toContain('#1 Smarter track add [general] (NOW)\n  details: the whole paragraph')
+  expect(goalsBrief({ state: s, label: 'shop', today: '2026-11-18' })).toContain('#1 Smarter track add [general] (NOW)\n  details: the whole paragraph')
   expect(workPrompt([{ goal: s.goals[0]! }], 'agents')).toContain('#1 Smarter track add\n  details (as I wrote it): the whole paragraph')
 })
 
@@ -79,7 +79,7 @@ test('the brief lists ad-hoc work and a waiting card, and comes even with no ope
     if ('error' in r) throw new Error(r.error)
     s = r.state
   }
-  const b = goalsBrief({ state: s, label: 'shop', today: '2026-11-18', collapsed: [] })
+  const b = goalsBrief({ state: s, label: 'shop', today: '2026-11-18' })
   expect(b).toContain('(no open goals)')
   expect(b).toContain('Ad-hoc work logged today (id, text):\n  1 Slack sync\n  2 rename')
   expect(b).toContain('Grouping card waiting in the pane: "W" (1, 2)')

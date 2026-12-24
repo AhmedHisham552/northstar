@@ -42,7 +42,8 @@ export type State = {
   // sessions: each Claude session's own NOW (null = cleared) and when it last spoke, so parallel tabs don't fight over one focus.
   sessions?: Record<string, { goal: number | null; at: string }>
 }
-export type View = { state: State | null; label: string; today: string; collapsed?: string[]; session?: string }
+// flipped: the parts of the pane the user opened or closed, against their default.
+export type View = { state: State | null; label: string; today: string; flipped?: string[]; session?: string }
 
 declare module 'claude-code' {
   interface PluginState {

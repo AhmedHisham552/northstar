@@ -14,7 +14,7 @@ import { focused, hintTail } from './brief'
 import * as ops from './ops'
 import { HELP, TOOL_DESCRIPTION, optsFrom, othersOf, parkedOf } from './ops'
 import type { Ctx, Opts, Out } from './ops'
-import { paneTree, summaryTree } from './view'
+import { flip, follow, paneTree, summaryTree } from './view'
 import type { View } from './view'
 
 const PANE = 'northstar'
@@ -63,7 +63,7 @@ async function seed($: Engine, o: Opts, cwd: string) {
   const state = await loadState(engineIo($), await dir($, o))
   const session = await sessionId($)
   const today = localIso(await now($)).slice(0, 10)
-  await update($, view, () => ({ state, label, today, collapsed: [], ...(session ? { session } : {}) }))
+  await update($, view, () => ({ state, label, today, ...(session ? { session } : {}) }))
 }
 
 // Other sessions write the same files: pick their changes up when goals.json changes on disk.
@@ -78,7 +78,7 @@ async function refresh($: Engine, o: Opts) {
     if (mtimeMs === seenMtime) return
     seenMtime = mtimeMs
     const state = await loadState(io, await dir($, o))
-    await update($, view, v => (v ? { ...v, state } : v))
+    await update($, view, v => (v ? follow(v, { ...v, state }) : v))
   } catch {
     // a refresh that fails keeps the last state; it must never block a prompt
   }
@@ -86,12 +86,6 @@ async function refresh($: Engine, o: Opts) {
 
 async function now($: Engine) {
   return new Date(await $.clock.now())
-}
-
-// Labels start open; a header click or `/ns @label` collapses and reopens one.
-const toggled = (v: View, label: string): View => {
-  const c = v.collapsed ?? []
-  return { ...v, collapsed: c.includes(label) ? c.filter(x => x !== label) : [...c, label] }
 }
 
 async function ctxOf($: Engine, o: Opts): Promise<Ctx> {
@@ -115,7 +109,7 @@ async function shown($: Engine, ctx: Ctx, out: Out): Promise<string> {
   const state = out.state
   if (state) {
     const today = localIso(await now($)).slice(0, 10)
-    await update($, view, old => ({ state, label: ctx.label, today, collapsed: old?.collapsed ?? [], ...(ctx.session ? { session: ctx.session } : {}) }))
+    await update($, view, old => follow(old, { state, label: ctx.label, today, flipped: old?.flipped ?? [], ...(ctx.session ? { session: ctx.session } : {}) }))
   }
   return out.text
 }
@@ -129,7 +123,7 @@ async function change($: Engine, o: Opts, op: Op): Promise<string> {
 }
 
 async function run($: Engine, o: Opts, cmd: Cmd): Promise<string> {
-  if (cmd.kind === 'show') await update($, view, v => (v ? toggled(v, cmd.label) : v))
+  if (cmd.kind === 'show') await update($, view, v => (v ? flip(v, cmd.label) : v))
   const ctx = await ctxOf($, o)
   return shown($, ctx, await ops.run(ctx, cmd))
 }
@@ -218,12 +212,11 @@ export const register: Register = (on, options) => {
     const busy = Object.keys(state.active ?? {}).length > 0
     const nowMs = busy || state.sessions ? await $.clock.now() : 0
     const f = busy ? ((await read($, frame)) ?? 0) : 0
-    const others = othersOf({ ...v, state }, nowMs)
-    return paneTree(ui as never, { ...v, state, others, parked: parkedOf({ ...v, state }, o, others) }, e.props.bodyColumns, {
+    return paneTree(ui as never, { ...v, state, parked: parkedOf({ ...v, state }, o, othersOf({ ...v, state }, nowMs)) }, e.props.bodyColumns, {
       spin: key => (busy && isActive(state, key, nowMs) ? SPINNER[f % SPINNER.length]! : null),
       focus: goal => void change($, o, { kind: 'focus', goal, label: '@here' }),
       tick: (goal, sub, done) => void change($, o, { kind: 'tick', goal, sub, done }),
-      toggle: label => void update($, view, x => (x ? toggled(x, label) : x)),
+      toggle: key => void update($, view, x => (x ? flip(x, key) : x)),
       accept: () => void change($, o, { kind: 'accept' }),
       dismiss: () => void change($, o, { kind: 'dismiss' }),
       take: () => void change($, o, { kind: 'accept', card: 'offer' }),
@@ -256,6 +249,6 @@ export const register: Register = (on, options) => {
     if (!v?.state) return next(e)
     const ctx = await ctxOf($, o)
     const r = await ops.briefFor(ctx, v.state, v.today, !!e.command)
-    if (r.state !== v.state) await update($, view, x => (x ? { ...x, state: r.state } : x))
+    if (r.state !== v.state) await update($, view, x => (x ? follow(x, { ...x, state: r.state }) : x))
     return r.text ? next({ ...e, context: [...(e.context ?? []), r.text] }) : next(e)
   })}

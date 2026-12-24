@@ -64,10 +64,41 @@ test('watch --once draws the goals and the count', () => {
   const w = world()
   cli(w, ['mcp'], ['add @here Card research; Demo prep', 'done 2'].map((c, i) => rpc(i + 1, 'tools/call', { name: 'update_goals', arguments: { command: c } })).join('\n') + '\n')
   const r = cli(w, ['watch', '--once'], '', { COLUMNS: '40' })
-  expect(r.stdout).toContain('Northstar · Goals')
-  expect(r.stdout).toContain('#1 Card research')
-  expect(r.stdout).toContain('1/2')
+  expect(r.stdout).toContain('✦ Northstar')
+  expect(r.stdout).toContain('▸ #1 Card research')
+  expect(r.stdout).toContain('1 goal')
+  expect(r.stdout).toMatch(/▸ Done today +1/)
+  expect(r.stdout).not.toContain('t today') // no keys to press
 })
+
+test.if(!!Bun.which('tmux'))('watch: t, p and a open and close parts at once, q quits', async () => {
+  const w = world()
+  cli(w, ['mcp'], ['add @here Card research; Demo prep; Blocked', 'sub 1 Read docs; Call', 'wait 3 legal', 'done 2'].map((c, i) => rpc(i + 1, 'tools/call', { name: 'update_goals', arguments: { command: c } })).join('\n') + '\n')
+  // Its own tmux server, so no other session is touched.
+  const tmux = (...a: string[]) => spawnSync('tmux', ['-S', join(w.root, 'tmux'), ...a], { cwd: w.work, env: { ...w.env, TMUX: '' }, encoding: 'utf8' })
+  tmux('new-session', '-d', '-x', '44', '-y', '40', 'bun', MAIN, 'watch')
+  const screen = async (want: (s: string) => boolean) => {
+    let s = ''
+    for (let i = 0; i < 100 && !want((s = tmux('capture-pane', '-p').stdout)); i++) await Bun.sleep(50)
+    expect(want(s) || s).toBe(true)
+  }
+  const press = (k: string) => tmux('send-keys', k)
+  try {
+    await screen(s => s.includes('t today · p parked · a all') && s.includes('▸ Done today') && !s.includes('work on this'))
+    press('t')
+    await screen(s => /✓ #2 Demo prep/.test(s))
+    press('p')
+    await screen(s => /▸ #3 Blocked/.test(s))
+    press('a')
+    await screen(s => s.includes('○ 1.2 Call') && s.includes('waiting on legal'))
+    press('apt') // arrives as one chunk
+    await screen(s => s.includes('next: Read docs') && !s.includes('#3 Blocked') && !s.includes('#2 Demo prep'))
+    press('q')
+    await screen(s => !s.includes('Northstar'))
+  } finally {
+    tmux('kill-server')
+  }
+}, 30_000)
 
 test('the command, the package and the plugin state the same version', () => {
   const at = (p: string) => JSON.parse(readFileSync(join(import.meta.dir, '..', p), 'utf8')).version

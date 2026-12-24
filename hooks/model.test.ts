@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { applyOp, emptyState, glyph, isActive, labelKey, otherTabs, labelName, progressOf, visibleGoals } from './model'
+import { applyOp, emptyState, glyph, isActive, labelKey, otherTabs, labelName, progressOf } from './model'
 import type { State } from './model'
 
 const AT = '2026-11-18T10:00:00.000Z'
@@ -87,13 +87,6 @@ test('RF1: unknown goal or sub is an error and changes nothing', () => {
 
 test('glyph thresholds', () => {
   expect([0, 1, 37, 38, 62, 63, 99, 100].map(glyph)).toEqual(['○', '◔', '◔', '◑', '◑', '◕', '◕', '✓'])
-})
-
-test('finished goals show only on the day they were finished', () => {
-  let s = ok(applyOp(emptyState(), { kind: 'add', texts: ['old', 'new', 'open'], label: null }, AT)).state
-  s = ok(applyOp(s, { kind: 'done', goal: 1 }, '2026-11-17T09:00:00.000Z')).state
-  s = ok(applyOp(s, { kind: 'done', goal: 2 }, '2026-11-18T09:00:00.000Z')).state
-  expect(visibleGoals(s, '2026-11-18').map(g => g.text)).toEqual(['new', 'open'])
 })
 
 test('final-review: a tick with an explicit target state is a no-op when already there', () => {

@@ -35,7 +35,7 @@ export type Op =
   | { kind: 'dismiss'; card?: Card }
   | { kind: 'wait'; goal: number; sub?: number; on: string }
   | { kind: 'unwait'; goal: number; sub?: number }
-  // among: the goal ids shown next to it in the pane, so a move skips goals shown elsewhere.
+  // among: the goal (or sub-task) ids shown next to it in the pane, so a move skips the ones not shown there.
   | { kind: 'order'; goal: number; sub?: number; dir: 'up' | 'down' | 'top'; among?: number[] }
   | { kind: 'pull'; source: string; label: string | null; items: { key: string; text: string; goal: number | null; link?: boolean }[] }
   | { kind: 'pick'; key: string }
@@ -78,8 +78,6 @@ export function todayOf(s: State, at: string): Today {
 export const shownToday = (s: State, today: string) => (s.today?.day === today ? s.today : undefined)
 const groupKey = (ids: number[]) => [...ids].sort((a, b) => a - b).join(',')
 const offerKey = (title: string) => `offer:${title.trim().toLowerCase()}`
-
-export const visibleGoals = (s: State, today: string) => s.goals.filter(g => !g.doneAt || g.doneAt.slice(0, 10) >= today)
 
 const STALE_MS = 8 * 60 * 60 * 1000
 
@@ -460,7 +458,7 @@ export function applyOp(input: State, op: Op, at: string): Result {
       const list: { id: number }[] = op.sub === undefined ? s.goals : g.subs
       const me = op.sub === undefined ? g : g.subs.find(x => x.id === op.sub)
       if (!me) return { error: `no sub-task ${g.id}.${op.sub}` }
-      const near = op.sub !== undefined ? g.subs : op.among ? op.among.flatMap(id => s.goals.filter(x => x.id === id)) : s.goals.filter(x => x.label === g.label && !x.doneAt)
+      const near = op.sub !== undefined ? g.subs.filter(x => !op.among || op.among.includes(x.id)) : op.among ? op.among.flatMap(id => s.goals.filter(x => x.id === id)) : s.goals.filter(x => x.label === g.label && !x.doneAt)
       const at_ = near.indexOf(me as never)
       const to = op.dir === 'top' ? near[0] : near[at_ + (op.dir === 'up' ? -1 : 1)]
       const name = op.sub === undefined ? `#${g.id}` : `${g.id}.${op.sub}`

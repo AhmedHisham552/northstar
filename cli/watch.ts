@@ -2,7 +2,8 @@ import { statSync } from 'node:fs'
 
 import { othersOf, parkedOf } from '../hooks/ops'
 import { localIso } from '../hooks/summary'
-import { paneTree } from '../hooks/view'
+import { fit, flip, follow, KEYS_OF, paneTree } from '../hooks/view'
+import type { View } from '../types'
 import { cliCtx, stateOf } from './io'
 
 // Claude's theme names as plain terminal colours.
@@ -23,15 +24,22 @@ async function ink() {
 }
 type Ui = Awaited<ReturnType<typeof ink>>['ui']
 const noop = () => undefined
-const ACT = { focus: noop, tick: noop, toggle: noop, spin: () => null, accept: noop, dismiss: noop, take: noop, pass: noop, pick: noop, takePull: noop, passPull: noop, fill: noop, order: noop }
+const ACT = { tick: noop, toggle: noop, spin: () => null, accept: noop, dismiss: noop, take: noop, pass: noop, pick: noop, takePull: noop, passPull: noop, fill: noop, order: noop }
 
-async function frame(ui: Ui, cwd: string, width: number) {
+// Kept between frames, so what a key opened stays open.
+let view: View | null = null
+
+async function frame(ui: Ui, cwd: string, width: number, keys = false) {
   const ctx = await cliCtx(cwd)
   const state = await stateOf(ctx)
   const nowMs = Date.now()
-  const v = { state, label: ctx.label, today: localIso(new Date()).slice(0, 10), collapsed: [], ...(ctx.session ? { session: ctx.session } : {}) }
-  const others = othersOf(v, nowMs)
-  return paneTree(ui, { ...v, others, parked: parkedOf(v, ctx.opts, others) }, Math.max(20, width - 1), ACT)
+  const v = { state, label: ctx.label, today: localIso(new Date()).slice(0, 10), flipped: view?.flipped ?? [], ...(ctx.session ? { session: ctx.session } : {}) }
+  view = follow(view, v)
+  const w = Math.max(20, width - 1)
+  const pane = paneTree(ui, { ...v, flipped: view.flipped ?? [], parked: parkedOf(v, ctx.opts, othersOf(v, nowMs)) }, w, ACT)
+  if (!keys) return pane
+  const h = (globalThis as any).h
+  return h(ui.Box, { flexDirection: 'column' }, pane, h(ui.Box, { marginTop: 1 }, h(ui.Text, { color: 'subtle' }, fit('t today · p parked · a all', w))))
 }
 
 const alive = (pid: number) => {
@@ -60,12 +68,21 @@ export async function watch(args: string[]) {
     }
   }
   let seen = mtime()
-  const app = render(await frame(ui, cwd, width()), { exitOnCtrlC: true })
-  const redraw = async () => app.rerender(await frame(ui, cwd, width()))
+  const keys = !!process.stdin.isTTY
+  const app = render(await frame(ui, cwd, width(), keys), { exitOnCtrlC: true })
+  const redraw = async () => app.rerender(await frame(ui, cwd, width(), keys))
   process.stdout.on('resize', () => void redraw())
-  if (process.stdin.isTTY) {
+  if (keys) {
     process.stdin.setRawMode(true)
-    process.stdin.on('data', d => (d.toString() === 'q' || d[0] === 3) && quit())
+    process.stdin.on('data', d => {
+      if (d[0] === 27) return // an arrow or other escape sequence
+      // Keys pressed quickly can arrive together.
+      for (const k of d.toString()) {
+        if (k === 'q' || k === '\x03') return quit()
+        if (KEYS_OF[k] && view) view = flip(view, KEYS_OF[k]!)
+      }
+      void redraw().catch(() => (seen = 0))
+    })
   }
   const timer = setInterval(() => {
     if (pid && !alive(pid)) return quit()

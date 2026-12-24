@@ -118,7 +118,7 @@ test('the brief lists parked goals, waits and keys, and asks for the nudge and t
   let s = build([{ kind: 'add', texts: ['Platform'], label: null }, { kind: 'sub', goal: 1, texts: ['Events'] }], at('2026-11-10'))
   s = build([{ kind: 'wait', goal: 1, sub: 1, on: 'product' }], at('2026-11-10'), s)
   s.goals[0]!.subs[0]!.key = 'PROJ-9'
-  const v = { state: s, label: 'my-app', today: DAY, collapsed: [] }
+  const v = { state: s, label: 'my-app', today: DAY }
   const parked = parkedGoals(s, [], DAY, 3, 'sun-thu')
   const b = goalsBrief(v, { parked, nudge: true, pull: true })
   expect(b).toContain('1.1 [ ] PROJ-9 Events (waiting on product since 2026-11-10)')
@@ -153,7 +153,7 @@ const PANE = (surface: 'terminal' | 'desktop') =>
     plugin: 'northstar', surface, component: 'Pane', requestId: 'northstar',
     props: { title: 'Northstar', isFocused: false, bodyColumns: 36, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
   }) as const
-const view = (s: State) => ({ value: { value: { state: s, label: 'my-app', today: DAY, collapsed: [] }, version: 1 } })
+const view = (s: State, ...flipped: string[]) => ({ value: { value: { state: s, label: 'my-app', today: DAY, ...(flipped.length ? { flipped } : {}) }, version: 1 } })
 type Found = { text?: string; label?: string; props?: { label?: string } }
 type Finder = { find: (q: object) => Promise<Found | undefined> }
 const text = async (ui: Finder, re: RegExp) => (await ui.find({ type: 'Text', text: re }))?.text
@@ -167,15 +167,16 @@ test('the pane shows Parked last with days and waits, and the pull card with its
   s = build([{ kind: 'wait', goal: 2, sub: 1, on: 'events from product' }, { kind: 'tick', goal: 3, sub: 1 }, { kind: 'rm', goal: 3, sub: 2 }, { kind: 'did', text: 'Reviewed', label: 'my-app' }], at('2026-11-10'), s)
   s = build([{ kind: 'focus', goal: 1, label: 'my-app' }, { kind: 'did', text: 'Reviewed MR', label: 'my-app' }], AT, s)
   s = build([{ kind: 'pull', source: 'Jira', label: 'my-app', items: [{ key: 'PROJ-2', text: 'Forecast model', goal: 1 }, { key: 'PROJ-3', text: 'Spare refunds', goal: null }] }], AT, s)
-  on('state.get', () => view(s))
+  on('state.get', () => view(s, '§parked', '§2', '§3'))
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount(PANE(surface))
     expect(await button(ui, 'parked')).toMatch(/^▾ Parked +2$/)
-    expect(await button(ui, 'pk2')).toMatch(/^  ○ #2 Platform +6d$/)
-    expect(await button(ui, 's2.1')).toContain('⏸ 2.1 Events')
+    expect(await button(ui, 'g2')).toMatch(/^  ▾ #2 Platform +6d$/)
+    expect(await button(ui, 's2.1')).toContain('‖ 2.1 Events')
     expect(await text(ui, /waiting on events from product/)).toBe('      waiting on events from product')
     expect(await button(ui, 'pn3')).toBe('add one')
-    expect(await button(ui, 'g2')).toBeUndefined() // parked goals leave their label group
+    expect(await button(ui, 'f2')).toBe('    ▶ work on this')
+    expect(await text(ui, /^my-app$/)).toBeUndefined() // parked goals leave their label group
     expect(await text(ui, /Assigned to you · Jira/)).toBe('Assigned to you · Jira')
     expect(await button(ui, 'pPROJ-2')).toMatch(/^\[✓\] PROJ-2  Forecast model +#1$/)
     expect(await button(ui, 'pPROJ-3')).toMatch(/^\[✓\] PROJ-3  Spare refunds +new$/)
@@ -227,6 +228,10 @@ test('up, down and top move sub-tasks within their goal and goals within their l
   s = build([{ kind: 'order', goal: 1, sub: 1, dir: 'down' }, { kind: 'order', goal: 1, sub: 2, dir: 'down' }], AT, s)
   s = build([{ kind: 'order', goal: 3, dir: 'up' }], AT, s)
   expect(s.goals.map(g => g.text)).toEqual(['A', 'C', 'B'])
+  // The pane shows only open steps: a move skips the finished ones between them.
+  let t = build([{ kind: 'add', texts: ['G'], label: null }, { kind: 'sub', goal: 1, texts: ['a', 'b', 'c'] }, { kind: 'tick', goal: 1, sub: 2 }], AT)
+  t = build([{ kind: 'order', goal: 1, sub: 3, dir: 'up', among: [1, 3] }], AT, t)
+  expect(t.goals[0]!.subs.map(x => x.text)).toEqual(['c', 'a', 'b'])
   // among: the pane's list, so a move skips the Now goal shown elsewhere
   s = build([{ kind: 'order', goal: 2, dir: 'up', among: [3, 2] }], AT, s)
   expect(s.goals.map(g => g.text)).toEqual(['A', 'B', 'C'])
@@ -245,7 +250,7 @@ test('up, down and top move sub-tasks within their goal and goals within their l
 
 test('the ⇅ toggle shows arrows on rows instead of making them clickable', async ($, on) => {
   let s = build([{ kind: 'add', texts: ['Now goal', 'Second', 'Third'], label: 'my-app' }, { kind: 'sub', goal: 1, texts: ['x', 'y'] }, { kind: 'focus', goal: 1, label: 'my-app' }], AT)
-  on('state.get', () => ({ value: { value: { state: s, label: 'my-app', today: DAY, collapsed: ['§order'] }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { state: s, label: 'my-app', today: DAY, flipped: ['§order'] }, version: 1 } }))
   const ui = await $.ui.mount(PANE('terminal'))
   expect(await button(ui, 'order')).toBe('⇅ done')
   expect(await button(ui, 'up1.1')).toBeUndefined() // first sub-task can't go up
