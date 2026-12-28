@@ -163,6 +163,19 @@ test('no row is wider than the pane', async ($, on) => {
     }
 })
 
+test('Done today and Parked rest at the bottom of a tall pane, below the goals', () => {
+  const el = { Box: 'Box', Text: 'Text', Button: 'Button' }
+  const text = (n: any): string => (n == null || n === false ? '' : Array.isArray(n) ? n.map(text).join('') : typeof n === 'object' ? text(n.props?.children ?? n.children) : String(n))
+  const s = build([{ kind: 'did', text: 'A thing', label: null }], AT, state)
+  const parked = [{ goal: s.goals[1]!, why: 'idle', days: 4 }]
+  const root: any = paneTree(el as never, { state: s, label: 'shop', today: DAY, flipped: [], parked } as never, 40, { spin: () => null, focus: () => {} } as never, 50)
+  expect((root.props ?? root).minHeight).toBe(50)
+  const rows = [root.props?.children ?? root.children].flat(9).filter(Boolean)
+  const gap = rows.findIndex((r: any) => (r.props ?? r).flexGrow === 1)
+  expect(gap).toBeGreaterThan(0)
+  expect(rows.slice(gap + 1).map(text).join('|')).toMatch(/^▸ Done today +2\|▸ Parked +1$/)
+})
+
 test('a pane without clicks lists all of Done today; with nothing open it says so; "add one" fits 24 columns', () => {
   const el = { Box: 'Box', Text: 'Text', Button: 'Button' }
   const text = (n: any): string => (n == null || n === false ? '' : Array.isArray(n) ? n.map(text).join('') : typeof n === 'object' ? text(n.props?.children ?? n.children) : String(n))

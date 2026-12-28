@@ -326,7 +326,8 @@ function split(all: Shown) {
 export const keyHint = (v: Shown) =>
   [v.opts?.doneToday !== 'hidden' && shownToday(v.state, v.today)?.items.length && 't today', split(v).parked.length && 'p parked', 'a all'].filter(Boolean).join(' · ')
 
-export function paneTree(ui: Els, all: Shown, width: number, base: Act) {
+// rows: the pane's height, so Done today and Parked rest at its bottom; a longer list just pushes them down.
+export function paneTree(ui: Els, all: Shown, width: number, base: Act, rows = 0) {
   const { Box, Text, Button } = ui
   const { now, outside, every, left, parked } = split(all)
   const v: Shown = { ...all, parked }
@@ -347,13 +348,14 @@ export function paneTree(ui: Els, all: Shown, width: number, base: Act) {
   )
   if (!open.length)
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column" minHeight={rows}>
         {header}
         {offerCard(ui, v, width, act)}
         {pullCard(ui, v, width, act)}
         <Text dimColor>{v.state.goals.length ? 'Nothing open.' : 'No goals yet.'}</Text>
         <Text dimColor>/ns add &lt;text&gt;</Text>
         <Text> </Text>
+        <Box flexGrow={1} />
         {todayTree(ui, v, width, act)}
       </Box>
     )
@@ -390,12 +392,13 @@ export function paneTree(ui: Els, all: Shown, width: number, base: Act) {
     ))
 
   return (
-    <Box flexDirection="column">
+    <Box flexDirection="column" minHeight={rows}>
       {header}
       {offerCard(ui, v, width, act)}
       {pullCard(ui, v, width, act)}
       {now && <Box marginBottom={1}>{goalTree(ui, v, now, width, act)}</Box>}
       {drawn}
+      <Box flexGrow={1} />
       {todayTree(ui, v, width, act)}
       {parkedTree(ui, v, width, act)}
     </Box>

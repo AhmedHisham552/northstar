@@ -231,7 +231,7 @@ export const register: Register = (on, options) => {
       passPull: () => void change($, o, { kind: 'dismiss', card: 'pull' }),
       fill: text => void $.prompt.fill({ text }),
       order: (goal, sub, dir, among) => void change($, o, { kind: 'order', goal, dir, ...(sub === undefined ? {} : { sub }), ...(among ? { among } : {}) }),
-    })
+    }, e.props.scroll?.bodyRows)
   })
 
   // A summary draws as a framed log and post; any other /ns answer keeps the plain row.

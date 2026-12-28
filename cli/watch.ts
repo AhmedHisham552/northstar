@@ -29,7 +29,7 @@ const ACT = { tick: noop, toggle: noop, spin: () => null, accept: noop, dismiss:
 // Kept between frames, so what a key opened stays open.
 let view: View | null = null
 
-async function frame(ui: Ui, cwd: string, width: number, keys = false) {
+async function frame(ui: Ui, cwd: string, width: number, keys = false, rows = 0) {
   const ctx = await cliCtx(cwd)
   const state = await stateOf(ctx)
   const nowMs = Date.now()
@@ -39,7 +39,7 @@ async function frame(ui: Ui, cwd: string, width: number, keys = false) {
   const shown = { ...v, flipped: view.flipped ?? [], parked: parkedOf(v, ctx.opts, othersOf(v, nowMs)), opts: ctx.opts }
   const h = (globalThis as any).h
   // The width keeps card borders in line with the rows.
-  return h(ui.Box, { flexDirection: 'column', width: w }, paneTree(ui, shown, w, ACT), keys && h(ui.Box, { marginTop: 1 }, h(ui.Text, { color: 'subtle' }, fit(keyHint(shown), w))))
+  return h(ui.Box, { flexDirection: 'column', width: w }, paneTree(ui, shown, w, ACT, Math.max(0, rows - (keys ? 3 : 1))), keys && h(ui.Box, { marginTop: 1 }, h(ui.Text, { color: 'subtle' }, fit(keyHint(shown), w))))
 }
 
 const alive = (pid: number) => {
@@ -69,8 +69,8 @@ export async function watch(args: string[]) {
   }
   let seen = mtime()
   const keys = !!process.stdin.isTTY
-  const app = render(await frame(ui, cwd, width(), keys), { exitOnCtrlC: true })
-  const redraw = async () => app.rerender(await frame(ui, cwd, width(), keys))
+  const app = render(await frame(ui, cwd, width(), keys, process.stdout.rows), { exitOnCtrlC: true })
+  const redraw = async () => app.rerender(await frame(ui, cwd, width(), keys, process.stdout.rows))
   process.stdout.on('resize', () => void redraw())
   if (keys) {
     process.stdin.setRawMode(true)
