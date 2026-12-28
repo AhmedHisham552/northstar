@@ -54,7 +54,7 @@ export async function runAgent(agent: string, args: string[], script: string): P
   if (direct(agent, args, env, !!process.stdin.isTTY)) return done(start(env))
   const session = env.NORTHSTAR_SESSION || `${agent}-${randomUUID().slice(0, 8)}`
   const runEnv = { ...env, NORTHSTAR_WATCH: '1', NORTHSTAR_SESSION: session }
-  const self = [process.execPath, script, 'run', agent, ...args]
+  const self = [...(process.platform === 'win32' ? [] : ['env', ...envArgs(env)]), process.execPath, script, 'run', agent, ...args]
   const hasTmux = spawnSync('tmux', ['-V']).status === 0
   const watchFor = (pid: number) => (process.platform === 'win32' ? [process.execPath, script, 'watch'] : ['env', ...envArgs(runEnv), process.execPath, script, 'watch', '--until-pid', String(pid)])
   const plan = (pid: number) => splitCommand(env, process.cwd(), watchFor(pid), self, hasTmux)

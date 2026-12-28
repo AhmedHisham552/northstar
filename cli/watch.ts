@@ -34,12 +34,12 @@ async function frame(ui: Ui, cwd: string, width: number, keys = false) {
   const state = await stateOf(ctx)
   const nowMs = Date.now()
   const v = { state, label: ctx.label, today: localIso(new Date()).slice(0, 10), flipped: view?.flipped ?? [], ...(ctx.session ? { session: ctx.session } : {}) }
-  view = follow(view, v)
+  view = follow(view, v, ctx.opts.openGoals)
   const w = Math.max(20, width - 1)
-  const pane = paneTree(ui, { ...v, flipped: view.flipped ?? [], parked: parkedOf(v, ctx.opts, othersOf(v, nowMs)) }, w, ACT)
+  const pane = paneTree(ui, { ...v, flipped: view.flipped ?? [], parked: parkedOf(v, ctx.opts, othersOf(v, nowMs)), opts: ctx.opts }, w, ACT)
   if (!keys) return pane
   const h = (globalThis as any).h
-  return h(ui.Box, { flexDirection: 'column' }, pane, h(ui.Box, { marginTop: 1 }, h(ui.Text, { color: 'subtle' }, fit('t today · p parked · a all', w))))
+  return h(ui.Box, { flexDirection: 'column' }, pane, h(ui.Box, { marginTop: 1 }, h(ui.Text, { color: 'subtle' }, fit(`${ctx.opts.doneToday === 'hidden' ? '' : 't today · '}p parked · a all`, w))))
 }
 
 const alive = (pid: number) => {

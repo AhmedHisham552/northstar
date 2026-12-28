@@ -10,21 +10,55 @@
   },
   "repository": "https://github.com/AhmedHisham552/northstar",
   "userConfig": {
-    "dataDir": {
+    "openGoals": {
       "type": "string",
-      "title": "Data folder",
-      "description": "Where goals.json and the log/ folder are kept",
-      "default": "~/.northstar"
-    },
-    "workWeek": {
-      "type": "string",
-      "title": "Work week",
-      "description": "Which days count as working days for \"yesterday\" and \"week\"",
+      "title": "Open goals",
+      "description": "Which goals start open in the pane: the current one, all of them, or none. What you open or close by hand stays that way for the session",
       "options": [
-        "sun-thu",
-        "mon-fri"
+        "current",
+        "all",
+        "none"
       ],
-      "default": "sun-thu"
+      "default": "current"
+    },
+    "doneToday": {
+      "type": "string",
+      "title": "Done today",
+      "description": "Whether the Done today section starts closed, starts open, or is hidden",
+      "options": [
+        "closed",
+        "open",
+        "hidden"
+      ],
+      "default": "closed"
+    },
+    "goalsShown": {
+      "type": "string",
+      "title": "Goals shown",
+      "description": "all shows every goal; repo shows this repo's goals and the current one, with one row that opens the rest",
+      "options": [
+        "all",
+        "repo"
+      ],
+      "default": "all"
+    },
+    "parkedReminder": {
+      "type": "boolean",
+      "title": "Parked reminder",
+      "description": "Once a day, Claude ends a reply with one line asking for a next step on parked goals",
+      "default": true
+    },
+    "parkDays": {
+      "type": "string",
+      "title": "Park after",
+      "description": "Working days without a change before an open goal moves to Parked",
+      "options": [
+        "2",
+        "3",
+        "5",
+        "7"
+      ],
+      "default": "3"
     },
     "autoUpdate": {
       "type": "boolean",
@@ -32,15 +66,15 @@
       "description": "Let Claude switch focus and tick sub-tasks on its own from the conversation",
       "default": true
     },
-    "dispatch": {
+    "workWeek": {
       "type": "string",
-      "title": "Dispatch",
-      "description": "How /northstar:work runs each goal after aligning: background agents (lighter) or workflows (more thorough, more agents)",
+      "title": "Work week",
+      "description": "Which days count as working days for \"yesterday\" and \"week\"",
       "options": [
-        "agents",
-        "workflow"
+        "mon-fri",
+        "sun-thu"
       ],
-      "default": "agents"
+      "default": "mon-fri"
     },
     "taskSource": {
       "type": "string",
@@ -67,17 +101,21 @@
       "description": "On your first prompt of the day, Claude pulls once and shows the card. Nothing is added without your press",
       "default": false
     },
-    "parkDays": {
+    "dataDir": {
       "type": "string",
-      "title": "Park after",
-      "description": "Working days without a change before an open goal moves to Parked",
+      "title": "Data folder",
+      "description": "Where goals.json and the log/ folder are kept",
+      "default": "~/.northstar"
+    },
+    "dispatch": {
+      "type": "string",
+      "title": "Dispatch",
+      "description": "How /northstar:work runs each goal after aligning: background agents (lighter) or workflows (more thorough, more agents)",
       "options": [
-        "2",
-        "3",
-        "5",
-        "7"
+        "agents",
+        "workflow"
       ],
-      "default": "3"
+      "default": "agents"
     }
   }
 }

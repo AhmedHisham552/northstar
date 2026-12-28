@@ -100,6 +100,51 @@ test.if(!!Bun.which('tmux'))('watch: t, p and a open and close parts at once, q 
   }
 }, 30_000)
 
+test('the shell variables reach the terminal pane, and the parked reminder both hooks', () => {
+  const w = world()
+  cli(w, ['mcp'], ['add @here Card research', 'sub 1 Read docs', 'add Write post', 'add @here Blocked', 'wait 3 legal', 'did Fixed it'].map((c, i) => rpc(i + 1, 'tools/call', { name: 'update_goals', arguments: { command: c } })).join('\n') + '\n')
+  const pane = (env: Record<string, string> = {}) => cli(w, ['watch', '--once'], '', { COLUMNS: '40', ...env }).stdout
+  expect(pane()).not.toMatch(/1\.1 Read docs|Fixed it|outside/)
+  expect(pane({ NORTHSTAR_OPEN_GOALS: 'all' })).toContain('1.1 Read docs')
+  expect(pane({ NORTHSTAR_DONE_TODAY: 'open' })).toContain('Fixed it')
+  expect(pane({ NORTHSTAR_DONE_TODAY: 'hidden' })).not.toContain('Done today')
+  const repo = pane({ NORTHSTAR_GOALS_SHOWN: 'repo' })
+  expect(repo).toContain('▸ 1 goal outside this repo')
+  expect(repo).not.toContain('Write post')
+  const stdin = JSON.stringify({ cwd: w.work })
+  for (const agent of ['codex', 'gemini'])
+    for (const off of ['0', 'false']) {
+      const { stdout } = cli(w, ['hook', agent], stdin, { NORTHSTAR_PARKED_REMINDER: off })
+      expect(stdout).toContain('Parked goals')
+      expect(stdout).not.toContain('end this reply')
+    }
+  expect(cli(w, ['hook', 'codex'], stdin).stdout).toContain('end this reply')
+})
+
+test.if(!!Bun.which('tmux') && !!Bun.which('script'))('run: settings reach a pane opened through a tmux server that was already running', async () => {
+  const w = world()
+  cli(w, ['mcp'], rpc(1, 'tools/call', { name: 'update_goals', arguments: { command: 'add Write post' } }) + '\n')
+  const bin = join(w.root, 'bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'codex'), '#!/bin/sh\nsleep 20\n', { mode: 0o755 })
+  // Its own tmux folder, so no other session is touched; no terminal's variables, so run wraps itself in tmux.
+  const env = { NODE_ENV: 'test', PATH: `${bin}:${process.env.PATH}`, HOME: w.root, TERM: 'xterm-256color', TMUX_TMPDIR: w.root }
+  const tmux = (...a: string[]) => spawnSync('tmux', a, { cwd: w.work, env, encoding: 'utf8' })
+  tmux('new-session', '-d', '-s', 'before', 'sleep', '30')
+  const p = Bun.spawn(['script', '-qec', `stty cols 100 rows 30; bun ${MAIN} run codex`, '/dev/null'], { cwd: w.work, env: { ...env, NORTHSTAR_DIR: w.dir, NORTHSTAR_GOALS_SHOWN: 'repo' }, stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' })
+  try {
+    let s = ''
+    for (let i = 0; i < 150 && !s.includes('1 goal outside this repo'); i++) {
+      await Bun.sleep(50)
+      s = tmux('list-panes', '-a', '-F', '#{pane_id}').stdout.trim().split('\n').map(id => tmux('capture-pane', '-p', '-t', id).stdout).join('')
+    }
+    expect(s).toContain('1 goal outside this repo')
+  } finally {
+    p.kill()
+    tmux('kill-server')
+  }
+}, 30_000)
+
 test('the command, the package and the plugin state the same version', () => {
   const at = (p: string) => JSON.parse(readFileSync(join(import.meta.dir, '..', p), 'utf8')).version
   expect(cli(world(), ['--version']).stdout.trim()).toBe(at('.claude-plugin/plugin.json'))

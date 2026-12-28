@@ -50,13 +50,18 @@ export const execRun: Run = (argv, init) =>
       resolve({ exitCode: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: String(stdout) })),
   )
 
+const on = (v: string | undefined) => v !== '0' && v !== 'false'
 // The plugin's options, from env for the cli.
 export const envOpts = () =>
   optsFrom({
     dataDir: process.env.NORTHSTAR_DIR,
     workWeek: process.env.NORTHSTAR_WORK_WEEK,
     parkDays: process.env.NORTHSTAR_PARK_DAYS,
-    autoUpdate: process.env.NORTHSTAR_AUTO_UPDATE !== '0' && process.env.NORTHSTAR_AUTO_UPDATE !== 'false',
+    autoUpdate: on(process.env.NORTHSTAR_AUTO_UPDATE),
+    openGoals: process.env.NORTHSTAR_OPEN_GOALS,
+    doneToday: process.env.NORTHSTAR_DONE_TODAY,
+    goalsShown: process.env.NORTHSTAR_GOALS_SHOWN,
+    parkedReminder: on(process.env.NORTHSTAR_PARKED_REMINDER),
   })
 
 // `init --dir` records its folder here, so run, watch and the aliases follow it without the env var.

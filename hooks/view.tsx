@@ -1,11 +1,12 @@
 import { focused } from './brief'
 import { labelName, progressOf, shownToday } from './model'
 import type { Parked } from './model'
+import type { Opts } from './ops'
 import type { Goal, PullItem, State, View } from '../types'
 
 export type { View }
-// parked: worked out by register from the user's options; empty when nothing is parked.
-type Shown = View & { state: State; parked?: Parked[] }
+// parked: worked out by register from the user's options; empty when nothing is parked. opts: the pane's settings, each unset one at its default.
+type Shown = View & { state: State; parked?: Parked[]; opts?: Partial<Pick<Opts, 'openGoals' | 'doneToday' | 'goalsShown'>> }
 // The surface's element table, as $.ui.resolve(e) returns it.
 type Els = { Box: any; Text: any; Button: any }
 type Act = {
@@ -32,13 +33,14 @@ const ACCENT = 'claude'
 export const fit = (text: string, width: number) => (text.length <= width ? text : `${text.slice(0, Math.max(0, width - 1))}…`)
 
 // What the user flipped away from its default. § can't start a repo label, so a bare name is a repo heading (open by default);
-// the rest start closed, except this session's goal.
+// the rest start closed, except this session's goal; openGoals and doneToday change that.
 const TODAY = '§today'
 const ALL = '§all'
 const TODAY_ROWS = 5
 const PARKED = '§parked'
 const ORDER = '§order'
 const EVERY = '§every'
+export const OUTSIDE = '§outside'
 const goalKey = (id: number) => `§${id}`
 const doneKey = (id: number) => `§${id}✓`
 export const KEYS_OF = { t: TODAY, p: PARKED, a: EVERY } as Record<string, string>
@@ -46,8 +48,9 @@ export const KEYS_OF = { t: TODAY, p: PARKED, a: EVERY } as Record<string, strin
 const isFlipped = (v: View, key: string) => (v.flipped ?? []).includes(key)
 export const flip = (v: View, key: string): View => ({ ...v, flipped: isFlipped(v, key) ? v.flipped!.filter(k => k !== key) : [...(v.flipped ?? []), key] })
 
-// A new focus opens its goal and closes the last one, whatever was clicked before.
-export function follow(old: View | null, v: View): View {
+// A new focus opens its goal and closes the last one, whatever was clicked before. With openGoals all or none the default ignores focus, so clicks stay.
+export function follow(old: View | null, v: View, openGoals: Opts['openGoals'] = 'current'): View {
+  if (openGoals !== 'current') return v
   const [a, b] = [old, v].map(x => (x?.state ? focused({ ...x, state: x.state })?.id : undefined))
   return a === b ? v : { ...v, flipped: (v.flipped ?? []).filter(k => k !== goalKey(a!) && k !== goalKey(b!)) }
 }
@@ -130,7 +133,10 @@ function nextLine(g: Goal) {
 function goalTree(ui: Els, v: Shown, g: Goal, width: number, act: Act, among: number[] = [], parked?: Parked) {
   const { Box, Text, Button } = ui
   const now = g === focused(v)
-  const open = isFlipped(v, EVERY) || now !== isFlipped(v, goalKey(g.id))
+  const mode = v.opts?.openGoals ?? 'current'
+  const starts = mode === 'current' ? now : mode === 'all'
+  // The a key opens every goal; when all start open and none are left out, it closes them.
+  const open = isFlipped(v, EVERY) ? mode !== 'all' || v.opts?.goalsShown === 'repo' : starts !== isFlipped(v, goalKey(g.id))
   const left = g.subs.filter(s => !s.done)
   const done = g.subs.filter(s => s.done)
   const spin = act.spin(`${g.id}`) ?? (open ? null : left.map(s => act.spin(`${g.id}.${s.id}`)).find(Boolean))
@@ -269,7 +275,9 @@ function todayTree(ui: Els, v: Shown, width: number, act: Act) {
   const { Box, Text, Button } = ui
   const t = shownToday(v.state, v.today)
   if (!t?.items.length) return null
-  const open = isFlipped(v, TODAY)
+  const hidden = v.opts?.doneToday === 'hidden'
+  if (hidden && !t.suggest) return null
+  const open = !hidden && (v.opts?.doneToday === 'open') !== isFlipped(v, TODAY)
   const all = !act.focus || isFlipped(v, ALL) // no clicks, so no +N more to press
   const items = [...t.items].reverse()
   const shown = all ? items : items.slice(0, TODAY_ROWS)
@@ -277,7 +285,7 @@ function todayTree(ui: Els, v: Shown, width: number, act: Act) {
   const picked = t.suggest ? t.suggest.ids.map(id => t.items.find(i => i.id === id)).filter(Boolean) : []
   return (
     <Box flexDirection="column" marginBottom={v.parked?.length && (open || t.suggest) ? 1 : 0}>
-      {section(ui, act, 'today', TODAY, 'Done today', open, items.length, width)}
+      {!hidden && section(ui, act, 'today', TODAY, 'Done today', open, items.length, width)}
       {t.suggest && (
         <Box flexDirection="column" borderStyle="round" borderColor="subtle" paddingX={1}>
           <Text color={ACCENT}>Group as a goal?</Text>
@@ -302,11 +310,17 @@ function todayTree(ui: Els, v: Shown, width: number, act: Act) {
   )
 }
 
-export function paneTree(ui: Els, v: Shown, width: number, base: Act) {
+export function paneTree(ui: Els, all: Shown, width: number, base: Act) {
   const { Box, Text, Button } = ui
+  const now = focused(all)
+  // goalsShown repo: goals outside this repo, parked ones too, wait behind one row; the current goal always shows.
+  const outside = all.opts?.goalsShown === 'repo' ? all.state.goals.filter(g => !g.doneAt && g !== now && g.label !== all.label) : []
+  const every = isFlipped(all, OUTSIDE) || isFlipped(all, EVERY)
+  const left = every ? [] : outside
+  const v: Shown = { ...all, parked: (all.parked ?? []).filter(p => !left.includes(p.goal)) }
   const ordering = isFlipped(v, ORDER)
   const act = { ...base, ordering }
-  const parkedIds = new Set((v.parked ?? []).map(p => p.goal.id))
+  const parkedIds = new Set((all.parked ?? []).map(p => p.goal.id))
   const open = v.state.goals.filter(g => !g.doneAt)
   const goals = open.filter(g => !parkedIds.has(g.id))
   const count = `  ${goals.length} goal${goals.length === 1 ? '' : 's'}`
@@ -331,12 +345,37 @@ export function paneTree(ui: Els, v: Shown, width: number, base: Act) {
         {todayTree(ui, v, width, act)}
       </Box>
     )
-  const now = focused(v)
   // This repo, General, then the other repos, whose headings close and reopen them.
   const groups = new Map<string | null, Goal[]>([[v.label, []], [null, []]])
-  for (const g of goals) if (g !== now) groups.set(g.label, [...(groups.get(g.label) ?? []), g])
+  for (const g of goals) if (g !== now && !left.includes(g)) groups.set(g.label, [...(groups.get(g.label) ?? []), g])
   const shown = [...groups].filter(([, list]) => list.length)
   const closed = (label: string | null | undefined) => !!label && label !== v.label && isFlipped(v, label)
+  const drawn = shown.map(([label, list], i) => {
+    const name = labelName(v.state, label)
+    const n = String(list.length)
+    const shut = closed(label)
+    const room = width - n.length
+    return (
+      <Box flexDirection="column" marginBottom={shut && closed(shown[i + 1]?.[0]) ? 0 : 1}>
+        {label === null || label === v.label ? <Text color="suggestion" bold>{fit(name, width)}</Text> : (
+          <Button key={`l${label}`} plain onPress={() => act.toggle(label)}>
+            <Text color="suggestion" bold>{shut ? fit(`▸ ${name}`, room - 1).padEnd(room) : fit(name, width)}</Text>
+            {shut && <Text dimColor>{n}</Text>}
+          </Button>
+        )}
+        {!shut && list.map(g => goalTree(ui, v, g, width, act, list.map(x => x.id)))}
+      </Box>
+    )
+  })
+  const own = shown[0]?.[0] === v.label ? 1 : 0
+  if (outside.length)
+    drawn.splice(own, 0, (
+      <Box marginBottom={every && shown.length > own ? 0 : 1}>
+        <Button key="outside" plain onPress={() => act.toggle(OUTSIDE)}>
+          <Text dimColor>{fit(`${every ? '▾' : '▸'} ${outside.length} goal${outside.length === 1 ? '' : 's'} outside this repo`, width)}</Text>
+        </Button>
+      </Box>
+    ))
 
   return (
     <Box flexDirection="column">
@@ -344,23 +383,7 @@ export function paneTree(ui: Els, v: Shown, width: number, base: Act) {
       {offerCard(ui, v, width, act)}
       {pullCard(ui, v, width, act)}
       {now && <Box marginBottom={1}>{goalTree(ui, v, now, width, act)}</Box>}
-      {shown.map(([label, list], i) => {
-        const name = labelName(v.state, label)
-        const n = String(list.length)
-        const shut = closed(label)
-        const room = width - n.length
-        return (
-          <Box flexDirection="column" marginBottom={shut && closed(shown[i + 1]?.[0]) ? 0 : 1}>
-            {label === null || label === v.label ? <Text color="suggestion" bold>{fit(name, width)}</Text> : (
-              <Button key={`l${label}`} plain onPress={() => act.toggle(label)}>
-                <Text color="suggestion" bold>{shut ? fit(`▸ ${name}`, room - 1).padEnd(room) : fit(name, width)}</Text>
-                {shut && <Text dimColor>{n}</Text>}
-              </Button>
-            )}
-            {!shut && list.map(g => goalTree(ui, v, g, width, act, list.map(x => x.id)))}
-          </Box>
-        )
-      })}
+      {drawn}
       {todayTree(ui, v, width, act)}
       {parkedTree(ui, v, width, act)}
     </Box>

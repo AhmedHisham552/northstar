@@ -49,18 +49,26 @@ export type Opts = {
   taskQuery: string
   autoPull: boolean
   parkDays: number
+  openGoals: 'current' | 'all' | 'none'
+  doneToday: 'closed' | 'open' | 'hidden'
+  goalsShown: 'all' | 'repo'
+  parkedReminder: boolean
 }
 
 // The plugin's options (or the cli's env) with the plugin's defaults.
 export const optsFrom = (options: Record<string, unknown>): Opts => ({
   dataDir: typeof options.dataDir === 'string' ? options.dataDir : undefined,
-  workWeek: options.workWeek === 'mon-fri' ? 'mon-fri' : 'sun-thu',
+  workWeek: options.workWeek === 'sun-thu' ? 'sun-thu' : 'mon-fri',
   autoUpdate: options.autoUpdate !== false,
   dispatch: options.dispatch === 'workflow' ? 'workflow' : 'agents',
   taskSource: (['jira', 'github', 'linear', 'other'] as const).find(x => x === options.taskSource) ?? 'none',
   taskQuery: typeof options.taskQuery === 'string' ? options.taskQuery : '',
   autoPull: options.autoPull === true,
   parkDays: Math.max(1, Number(options.parkDays) || 3),
+  openGoals: (['all', 'none'] as const).find(x => x === options.openGoals) ?? 'current',
+  doneToday: (['open', 'hidden'] as const).find(x => x === options.doneToday) ?? 'closed',
+  goalsShown: options.goalsShown === 'repo' ? 'repo' : 'all',
+  parkedReminder: options.parkedReminder !== false,
 })
 
 // complete: the host's model, when it has one; the MCP server has none.
@@ -255,7 +263,7 @@ export async function briefFor(ctx: Ctx, seen: State, today: string, quiet = fal
   const others = othersOf(shown, nowMs)
   const parked = parkedOf(shown, o, others)
   // The parked reminder and the morning pull each go out once a day, across sessions.
-  const nudge = parked.length > 0 && state.nudged !== today
+  const nudge = o.parkedReminder && parked.length > 0 && state.nudged !== today
   const pull = o.autoPull && o.taskSource !== 'none' && state.pulled !== today
   if (nudge) state = (await change(ctx, { kind: 'mark', what: 'nudged' })).state ?? state
   return { text: goalsBrief(shown, { parked, nudge, pull, others }), state }

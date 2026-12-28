@@ -465,3 +465,82 @@ test('a click that cannot be saved says so', async ($, on) => {
   expect(toasts.join()).toContain('Not saved: ')
   await ui.unmount()
 })
+
+// The tree as rows of text, for the settings below.
+const el = { Box: 'Box', Text: 'Text', Button: 'Button' }
+const flatText = (n: any): string => (n == null || n === false ? '' : Array.isArray(n) ? n.map(flatText).join('') : typeof n === 'object' ? flatText(n.props?.children ?? n.children) + (n.type === 'Button' ? '\n' : '') : String(n))
+const draw = (s: State, opts: object, extra: object = {}) =>
+  flatText(paneTree(el as never, { state: s, label: 'shop', today: DAY, opts, ...extra } as never, 40, { spin: () => null, focus: () => {}, accept: () => {}, dismiss: () => {} } as never))
+const steps = build([{ kind: 'sub', goal: 2, texts: ['Slides'] }], AT, state)
+
+test('openGoals: current, all or none start open, and a click goes against that', () => {
+  const [now, two] = [/1\.2 Pricing call/, /2\.1 Slides/]
+  const opens = (openGoals: string | undefined, ...flipped: string[]) => [now, two].map(re => re.test(draw(steps, { openGoals }, { flipped })))
+  expect(opens(undefined)).toEqual([true, false])
+  expect(opens('current')).toEqual([true, false])
+  expect(opens('all')).toEqual([true, true])
+  expect(opens('none')).toEqual([false, false])
+  expect(draw(steps, { openGoals: 'none' })).toContain('next: Pricing call')
+  expect(opens('all', '§2')).toEqual([true, false])
+  expect(opens('none', '§1')).toEqual([true, false])
+  // The a key: opens all, or closes all when they start open.
+  expect(opens('none', '§every')).toEqual([true, true])
+  expect(opens('all', '§every')).toEqual([false, false])
+})
+
+test('openGoals all and none: moving to another goal keeps what was opened or closed by hand', () => {
+  const at = (goal: number): View => ({ state: { ...state, focus: { shop: goal } }, label: 'shop', today: DAY, flipped: ['§1', '§2'] })
+  for (const mode of ['all', 'none'] as const) expect(follow(at(1), at(2), mode).flipped).toEqual(['§1', '§2'])
+  expect(follow(at(1), at(2), 'current').flipped).toEqual([])
+})
+
+test('doneToday: closed, open or hidden; hidden keeps the grouping card', () => {
+  const s = build([{ kind: 'did', text: 'Fixed it', label: null }, { kind: 'did', text: 'b', label: null }, { kind: 'did', text: 'c', label: null }], AT, state)
+  expect(draw(s, {})).toMatch(/▸ Done today/)
+  expect(draw(s, {})).not.toContain('Fixed it')
+  expect(draw(s, { doneToday: 'open' })).toContain('Fixed it')
+  expect(draw(s, { doneToday: 'open' }, { flipped: ['§today'] })).not.toContain('Fixed it')
+  for (const flipped of [[], ['§today']]) expect(draw(s, { doneToday: 'hidden' }, { flipped })).not.toMatch(/Done today|Fixed it/)
+  const card = draw(build([{ kind: 'group', title: 'Letters', ids: [1, 2, 3] }], AT, s), { doneToday: 'hidden' })
+  expect(card).toMatch(/Group as a goal\?.*\[ Group \]/s)
+  expect(card).not.toContain('Done today')
+})
+
+test('goalsShown repo: this repo and the current goal, the rest and their parked goals behind one row', () => {
+  const opts = { goalsShown: 'repo' }
+  const parked = [2, 4].map(id => ({ goal: state.goals.find(g => g.id === id)!, why: 'idle' as const, days: 4 }))
+  expect(draw(state, {})).not.toContain('outside this repo')
+  const shut = draw(state, opts, { parked, flipped: ['§parked'] })
+  expect(shut).toContain('▸ 3 goals outside this repo')
+  expect(shut).toMatch(/Parked +1\n/)
+  expect(shut).toContain('#2 Demo prep')
+  expect(shut).not.toMatch(/#3|#4|#5|General/)
+  for (const key of ['§outside', '§every']) {
+    const all = draw(state, opts, { parked, flipped: ['§parked', key] })
+    expect(all).toContain('▾ 3 goals outside this repo')
+    expect(all).toMatch(/#3 Write post.*Parked +2\n.*#4 Other repo work/s)
+  }
+  // The current goal shows whatever its repo.
+  expect(draw({ ...state, focus: { shop: 4 } }, opts)).toMatch(/▶ #4 Other repo work.*▸ 2 goals outside this repo/s)
+})
+
+test('settings reach the plugin pane; the row and /ns @label open what goalsShown leaves out', { options: { openGoals: 'none', goalsShown: 'repo', doneToday: 'open' } }, async ($, on) => {
+  const now = live(on, build([{ kind: 'did', text: 'Fixed it', label: null }], AT, state))
+  on('clock.now', () => ({ value: Date.parse(AT) }))
+  on('session.id', () => ({ value: undefined }) as never)
+  on('env.get', () => ({ value: '/home/u' }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  const ui = await $.ui.mount(PANE('terminal'))
+  expect(await button(ui, 's1.2')).toBeUndefined()
+  expect(await button(ui, 'g4')).toBeUndefined()
+  expect(await button(ui, 'today')).toMatch(/^▾ Done today/)
+  await ui.press({ key: 'outside' })
+  expect(now().flipped).toEqual(['§outside'])
+  await ui.press({ key: 'outside' })
+  await ui.unmount()
+  const show = () => $.command.run({ command: 'ns', args: '@other' } as never)
+  await show()
+  expect(now().flipped).toEqual(['§outside'])
+  await show()
+  expect(now().flipped).toEqual(['§outside', 'other'])
+})

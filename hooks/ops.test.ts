@@ -111,3 +111,25 @@ test('lock: a holder that was passed while it slept starts over instead of writi
   })
   expect([r, tries]).toEqual(['saved', 2])
 })
+
+test('settings: defaults when unset or wrong, and every choice is kept', () => {
+  const pick = (o: object) => (({ openGoals, doneToday, goalsShown, parkedReminder, workWeek }) => [openGoals, doneToday, goalsShown, parkedReminder, workWeek])(optsFrom({ ...o }))
+  const defaults = ['current', 'closed', 'all', true, 'mon-fri']
+  expect(pick({})).toEqual(defaults)
+  expect(pick({ openGoals: 'x', doneToday: 'x', goalsShown: 'x', parkedReminder: 'x', workWeek: 'x' })).toEqual(defaults)
+  for (const [key, i, values] of [['openGoals', 0, ['current', 'all', 'none']], ['doneToday', 1, ['closed', 'open', 'hidden']], ['goalsShown', 2, ['all', 'repo']], ['parkedReminder', 3, [true, false]], ['workWeek', 4, ['mon-fri', 'sun-thu']]] as const)
+    for (const v of values) expect(pick({ [key]: v })[i]).toBe(v)
+})
+
+test('parkedReminder off: the question is never sent, the parked goals still are', async () => {
+  const { io } = memIo()
+  const ctx = ctxOf(io)
+  await say(ctx, 'add @here Blocked')
+  await say(ctx, 'wait 1 legal')
+  const s = await loadState(io, '/d')
+  const off = await briefFor({ ...ctx, opts: optsFrom({ parkedReminder: false }) }, s, '2026-11-18')
+  expect(off.text).toContain('Parked goals (nothing to do next):')
+  expect(off.text).not.toContain('end this reply')
+  expect(off.state.nudged).toBeUndefined()
+  expect((await briefFor(ctx, s, '2026-11-18')).text).toContain('end this reply')
+})

@@ -102,7 +102,7 @@ function render(sections: [string, Line[]][]): string[] {
 
 export type Park = { days: number; workWeek: WorkWeek }
 
-export function summarize(events: Event[], from: Date, to: Date, title: string, byLabel: boolean, park: Park = { days: 3, workWeek: 'sun-thu' }): string {
+export function summarize(events: Event[], from: Date, to: Date, title: string, byLabel: boolean, park: Park = { days: 3, workWeek: 'mon-fri' }): string {
   const t = (e: Event) => Date.parse(e.at)
   const inRange = events.filter(e => t(e) >= from.getTime() && t(e) < to.getTime())
   if (!inRange.length) return `Nothing logged for ${title}.`

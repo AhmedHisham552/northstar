@@ -15,7 +15,7 @@
 
 https://github.com/user-attachments/assets/7c61d209-8012-4883-b77c-3bebf6c7c2e4
 
-**[Setup](#setup)** ([Claude Code](#claude-code) · [Codex and Gemini](#codex-and-gemini) · [Update](#update) · [Uninstall](#uninstall)) · **[Features](#features)** · **[Usage](#usage)** · **[Configuration](#configuration)** · **[Troubleshooting](#troubleshooting)**
+**[Setup](#setup)** ([Claude Code](#claude-code) · [Codex and Gemini](#codex-and-gemini) · [Update](#update) · [Uninstall](#uninstall)) · **[Features](#features)** · **[Usage](#usage)** · **[Settings](#settings)** · **[Troubleshooting](#troubleshooting)**
 
 ```
 ✦ Northstar             ⇅  4 goals
@@ -41,7 +41,7 @@ other-repo
 ▸ Parked                         1
 ```
 
-▶ is this session's goal, open to show what is left. The others show their next step until you click them. Finished and parked work stays closed at the bottom.
+▶ is this session's goal, open to show what is left. The others show their next step until you click them. Finished and parked work stays closed at the bottom. You can change what starts open in [Settings](#settings).
 
 ## Setup
 
@@ -197,7 +197,7 @@ The first line undoes what `northstar init` changed.
 - **Done today.** Click it to see what got finished today, newest first: ticked sub-tasks and goals (`✓`) and ad-hoc work (`·`), each with its number so `/ns undo 8` can remove a wrong entry. It shows five, and `+N more` opens the rest. It starts fresh each day.
 - **Ad-hoc work is logged for you.** When Claude finishes something that isn't a goal (a Slack rewrite, a quick fix), it logs one line with `did`, so summaries and standups stop missing it. It never adds goals on its own: when new multi-step work matches no open goal, it shows a "Track as a goal?" card in the pane, and the goal is added only if you press Add.
 - **Grouping card.** When three or more of today's ad-hoc items share a topic, a faded card in the pane offers to group them as a goal. **Group** (or `/ns yes`) files them as that goal's ticked sub-tasks; **Dismiss** (or `/ns no`) drops the card, and the same grouping isn't offered again.
-- **Parked.** Open goals with nothing to do next move to a Parked section at the bottom of the pane: every open sub-task is waiting, every sub-task is done, or nothing changed for 3 working days (the `parkDays` setting). Click Parked to see them with their idle days, open one to see what it waits for, and click **▶ work on this** to bring it back. Once a day, Claude ends a reply with one line asking for a next step.
+- **Parked.** Open goals with nothing to do next move to a Parked section at the bottom of the pane: every open sub-task is waiting, every sub-task is done, or nothing changed for 3 working days (the `parkDays` setting). Click Parked to see them with their idle days, open one to see what it waits for, and click **▶ work on this** to bring it back. Once a day, Claude ends a reply with one line asking for a next step (the `parkedReminder` setting).
 - **Waiting.** `/ns wait 31.2 events from product` marks a sub-task (or goal) as blocked on someone else. It shows dimmed with `⏸`, the goal's next step skips it, and standups list it under WAITING. Ticking it or `/ns unwait 31.2` clears it.
 - **Pull your assigned tasks.** Set `taskSource` to Jira, GitHub, Linear or Other, then run `/northstar:pull`. Claude fetches your open tasks with the connection you already have, skips the ones already tracked, and suggests a goal for each on a card. Untick what you don't want and press Add. Northstar never changes the tracker; Claude asks before moving a ticket.
 - **Sub-tasks** with a goal's progress worked out from them. The pane shows how many are left. A goal without sub-tasks shows a percentage once it has moved.
@@ -211,7 +211,7 @@ The first line undoes what `northstar init` changed.
 
 - The pane is a split of your terminal, not part of the agent's own screen.
 - `/northstar:pull` and opening or closing a label (`@label`) work only in Claude Code.
-- You can't click in the pane yet, and work in progress does not spin. Switch to the pane and use these keys: `t` opens or closes Done today, `p` Parked, `a` all goals, and `q` quits.
+- You can't click in the pane yet, and work in progress does not spin. Switch to the pane and use these keys: `t` opens or closes Done today, `p` Parked, `a` all goals (and the ones outside this repo, when [`goalsShown`](#pane) leaves them out), and `q` quits.
 - Summaries show in the chat, not in the pane, and the agent writes the update itself from the log.
 - The pane uses plain terminal colours, so it looks a little different from the one in Claude Code.
 
@@ -293,33 +293,50 @@ In Claude Code, `/northstar:work <n|n.m> … [agents|workflow]` (a skill that sh
 
 `week` and date ranges group everything by label.
 
-## Configuration
+## Settings
 
-### Claude Code settings
+The defaults suit most people, and every setting is optional. How to change them:
 
-Run `/plugin`, open **northstar**, and set:
+- **Claude Code:** run `/plugin` and open **northstar**.
+- **Codex and Gemini:** set the shell variable, for example `export NORTHSTAR_OPEN_GOALS=all` in your `~/.bashrc` or `~/.zshrc`, then open a new shell and start your agent again.
 
-| Option | Default | What it does |
-| --- | --- | --- |
-| `dataDir` | `~/.northstar` | Folder for `goals.json` and `log/` |
-| `workWeek` | `sun-thu` | Working days for `yesterday` and `week` (`sun-thu` or `mon-fri`) |
-| `autoUpdate` | on | Claude may switch focus and tick sub-tasks on its own from the conversation |
-| `dispatch` | `agents` | How `/northstar:work` runs each goal: `agents` (lighter) or `workflow` (more thorough, uses more agents) |
-| `taskSource` | `none` | Where `/northstar:pull` fetches your tasks: `none`, `jira`, `github`, `linear` or `other` |
-| `taskQuery` | empty | Which tasks, in plain words (for `other`, also which tracker). Empty uses the source's default |
-| `autoPull` | `false` | Pull once on your first prompt of the day; the card still waits for your press |
-| `parkDays` | `3` | Working days without a change before an open goal moves to Parked |
+A setting without a shell variable works only in Claude Code. A value that is not one of the choices counts as the default.
 
-### Codex and Gemini settings
+### Pane
 
-Set these in your shell:
+| Setting | Choices | Default | What it does | Shell variable |
+| --- | --- | --- | --- | --- |
+| `openGoals` | `current`, `all`, `none` | `current` | Which goals start open. With `none`, every goal shows only its name and next step, the current one too | `NORTHSTAR_OPEN_GOALS` |
+| `doneToday` | `closed`, `open`, `hidden` | `closed` | How the Done today section starts. `hidden` leaves it out; the card that offers to group work still shows | `NORTHSTAR_DONE_TODAY` |
+| `goalsShown` | `all`, `repo` | `all` | `repo` shows only this repo's goals and your current goal. The rest, General included, wait behind one row, such as `▸ 4 goals outside this repo`. Click it to see them, or press `a` in the Codex and Gemini pane | `NORTHSTAR_GOALS_SHOWN` |
 
-| Variable | What it does |
-| --- | --- |
-| `NORTHSTAR_DIR` | Folder for `goals.json` and `log/` |
-| `NORTHSTAR_WORK_WEEK=mon-fri` | Working days for `yesterday` and `week` |
-| `NORTHSTAR_PARK_DAYS=5` | Working days without a change before an open goal moves to Parked |
-| `NORTHSTAR_AUTO_UPDATE=0` | Stop sending your goals with each prompt |
+What you open or close by hand stays that way for the session. With `current`, moving to another goal opens that one and closes the last.
+
+### Reminders and updates
+
+| Setting | Choices | Default | What it does | Shell variable |
+| --- | --- | --- | --- | --- |
+| `parkedReminder` | on, off | on | Once a day, your agent ends a reply by asking for a next step on parked goals. Off stops the question; the Parked list stays | `NORTHSTAR_PARKED_REMINDER=0` for off |
+| `parkDays` | `2`, `3`, `5`, `7` | `3` | Working days without a change before an open goal moves to Parked | `NORTHSTAR_PARK_DAYS` (any whole number from 1) |
+| `autoUpdate` | on, off | on | Your open goals go with each prompt, so your agent can switch focus and tick sub-tasks on its own. Off also stops the parked reminder | `NORTHSTAR_AUTO_UPDATE=0` for off |
+| `workWeek` | `mon-fri`, `sun-thu` | `mon-fri` | Which days count as working days for `yesterday`, `week` and `parkDays` | `NORTHSTAR_WORK_WEEK` |
+
+### Task tracker
+
+Claude Code only.
+
+| Setting | Choices | Default | What it does |
+| --- | --- | --- | --- |
+| `taskSource` | `none`, `jira`, `github`, `linear`, `other` | `none` | Where `/northstar:pull` fetches your tasks |
+| `taskQuery` | any text | empty | Which tasks, in plain words. For `other`, also say which tracker. Empty uses the source's default |
+| `autoPull` | on, off | off | Pull once on your first prompt of the day. The card still waits for your press |
+
+### Advanced
+
+| Setting | Choices | Default | What it does | Shell variable |
+| --- | --- | --- | --- | --- |
+| `dataDir` | any folder | `~/.northstar` | Where `goals.json` and `log/` are kept | `NORTHSTAR_DIR` |
+| `dispatch` | `agents`, `workflow` | `agents` | How `/northstar:work` runs each goal: `agents` is lighter, `workflow` is more thorough and uses more agents | none, Claude Code only |
 
 If you move the goals folder, move it for every agent, or they stop sharing one list.
 
