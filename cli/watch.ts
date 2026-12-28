@@ -2,7 +2,7 @@ import { statSync } from 'node:fs'
 
 import { othersOf, parkedOf } from '../hooks/ops'
 import { localIso } from '../hooks/summary'
-import { fit, flip, follow, KEYS_OF, paneTree } from '../hooks/view'
+import { fit, flip, follow, keyHint, KEYS_OF, paneTree } from '../hooks/view'
 import type { View } from '../types'
 import { cliCtx, stateOf } from './io'
 
@@ -36,10 +36,10 @@ async function frame(ui: Ui, cwd: string, width: number, keys = false) {
   const v = { state, label: ctx.label, today: localIso(new Date()).slice(0, 10), flipped: view?.flipped ?? [], ...(ctx.session ? { session: ctx.session } : {}) }
   view = follow(view, v, ctx.opts.openGoals)
   const w = Math.max(20, width - 1)
-  const pane = paneTree(ui, { ...v, flipped: view.flipped ?? [], parked: parkedOf(v, ctx.opts, othersOf(v, nowMs)), opts: ctx.opts }, w, ACT)
-  if (!keys) return pane
+  const shown = { ...v, flipped: view.flipped ?? [], parked: parkedOf(v, ctx.opts, othersOf(v, nowMs)), opts: ctx.opts }
   const h = (globalThis as any).h
-  return h(ui.Box, { flexDirection: 'column' }, pane, h(ui.Box, { marginTop: 1 }, h(ui.Text, { color: 'subtle' }, fit(`${ctx.opts.doneToday === 'hidden' ? '' : 't today · '}p parked · a all`, w))))
+  // The width keeps card borders in line with the rows.
+  return h(ui.Box, { flexDirection: 'column', width: w }, paneTree(ui, shown, w, ACT), keys && h(ui.Box, { marginTop: 1 }, h(ui.Text, { color: 'subtle' }, fit(keyHint(shown), w))))
 }
 
 const alive = (pid: number) => {

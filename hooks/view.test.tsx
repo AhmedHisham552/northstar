@@ -3,7 +3,7 @@ import type { TestBody } from 'claude-code/testing'
 
 import { applyOp, emptyState } from './model'
 import type { Op, State } from './model'
-import { follow, paneTree } from './view'
+import { follow, keyHint, paneTree } from './view'
 import type { View } from './view'
 
 const DAY = '2026-11-18'
@@ -522,6 +522,18 @@ test('goalsShown repo: this repo and the current goal, the rest and their parked
   }
   // The current goal shows whatever its repo.
   expect(draw({ ...state, focus: { shop: 4 } }, opts)).toMatch(/▶ d Other repo work.*▸ 2 goals outside this repo/s)
+})
+
+test('the key hint names only the sections on screen', () => {
+  const s = build([{ kind: 'add', texts: ['Mine'], label: 'shop' }, { kind: 'add', texts: ['Far'], label: 'other' }])
+  const v = { state: s, label: 'shop', today: DAY, parked: [{ goal: s.goals[1]!, days: 3, why: 'waiting' as const }] }
+  expect(keyHint({ ...v, parked: [] })).toBe('a all')
+  expect(keyHint(v)).toBe('p parked · a all')
+  expect(keyHint({ ...v, opts: { goalsShown: 'repo' } })).toBe('a all')
+  expect(keyHint({ ...v, opts: { goalsShown: 'repo' }, flipped: ['§every'] })).toBe('p parked · a all')
+  const did = build([{ kind: 'did', text: 'Fix', label: null }], AT, s)
+  expect(keyHint({ ...v, state: did })).toBe('t today · p parked · a all')
+  expect(keyHint({ ...v, state: did, opts: { doneToday: 'hidden' } })).toBe('p parked · a all')
 })
 
 test('settings reach the plugin pane; the row and /ns @label open what goalsShown leaves out', { options: { openGoals: 'none', goalsShown: 'repo', doneToday: 'open' } }, async ($, on) => {

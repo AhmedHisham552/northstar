@@ -192,12 +192,12 @@ const section = (ui: Els, act: Act, key: string, toggle: string, name: string, o
 )
 
 // A card's two actions sit under its border, lined up with the card's text; each is a top-level row like every other button.
-function cardButtons(ui: Els, yes: [string, string, () => void], no: [string, string, () => void]) {
+function cardButtons(ui: Els, width: number, yes: [string, string, () => void], no: [string, string, () => void]) {
   const { Box, Text, Button } = ui
   return (
     <Box paddingLeft={2}>
       <Button key={yes[0]} plain onPress={yes[2]}><Text color={ACCENT} bold>{yes[1]}</Text></Button>
-      <Text>  </Text>
+      <Text>{width < 24 ? ' ' : '  '}</Text>
       <Button key={no[0]} plain onPress={no[2]}><Text dimColor>{no[1]}</Text></Button>
     </Box>
   )
@@ -238,7 +238,7 @@ function pullCard(ui: Els, v: Shown, width: number, act: Act) {
           </Box>
         )}
       </Box>
-      {cardButtons(ui, ['pullAdd', picked ? `[ Add ${picked} ]` : '[ Add ]', act.takePull], ['pullPass', '[ Dismiss ]', act.passPull])}
+      {cardButtons(ui, width, ['pullAdd', picked ? `[ Add ${picked} ]` : '[ Add ]', act.takePull], ['pullPass', '[ Dismiss ]', act.passPull])}
     </Box>
   )
 }
@@ -267,7 +267,7 @@ function offerCard(ui: Els, v: Shown, width: number, act: Act) {
         <Text color={ACCENT}>Track as a goal?</Text>
         <Text bold>{fit(o.title, Math.max(1, width - 4))}</Text>
       </Box>
-      {cardButtons(ui, ['take', '[ Add ]', act.take], ['pass', '[ Dismiss ]', act.pass])}
+      {cardButtons(ui, width, ['take', '[ Add ]', act.take], ['pass', '[ Dismiss ]', act.pass])}
     </Box>
   )
 }
@@ -296,7 +296,7 @@ function todayTree(ui: Els, v: Shown, width: number, act: Act) {
           {picked.map(i => <Text dimColor>{fit(`· ${i!.text}`, inner)}</Text>)}
         </Box>
       )}
-      {t.suggest && cardButtons(ui, ['accept', '[ Group ]', act.accept], ['dismiss', '[ Dismiss ]', act.dismiss])}
+      {t.suggest && cardButtons(ui, width, ['accept', '[ Group ]', act.accept], ['dismiss', '[ Dismiss ]', act.dismiss])}
       {open &&
         shown.map(i => (
           <Text>
@@ -313,14 +313,23 @@ function todayTree(ui: Els, v: Shown, width: number, act: Act) {
   )
 }
 
-export function paneTree(ui: Els, all: Shown, width: number, base: Act) {
-  const { Box, Text, Button } = ui
+// goalsShown repo: goals outside this repo, parked ones too, wait behind one row; the current goal always shows.
+function split(all: Shown) {
   const now = focused(all)
-  // goalsShown repo: goals outside this repo, parked ones too, wait behind one row; the current goal always shows.
   const outside = all.opts?.goalsShown === 'repo' ? all.state.goals.filter(g => !g.doneAt && g !== now && g.label !== all.label) : []
   const every = isFlipped(all, OUTSIDE) || isFlipped(all, EVERY)
   const left = every ? [] : outside
-  const v: Shown = { ...all, parked: (all.parked ?? []).filter(p => !left.includes(p.goal)) }
+  return { now, outside, every, left, parked: (all.parked ?? []).filter(p => !left.includes(p.goal)) }
+}
+
+// The terminal pane's keys, each named only while its section is on screen.
+export const keyHint = (v: Shown) =>
+  [v.opts?.doneToday !== 'hidden' && shownToday(v.state, v.today)?.items.length && 't today', split(v).parked.length && 'p parked', 'a all'].filter(Boolean).join(' · ')
+
+export function paneTree(ui: Els, all: Shown, width: number, base: Act) {
+  const { Box, Text, Button } = ui
+  const { now, outside, every, left, parked } = split(all)
+  const v: Shown = { ...all, parked }
   const ordering = isFlipped(v, ORDER)
   const act = { ...base, ordering }
   const parkedIds = new Set((all.parked ?? []).map(p => p.goal.id))

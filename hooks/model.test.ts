@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { applyOp, emptyState, glyph, isActive, labelKey, otherTabs, labelName, progressOf } from './model'
-import type { State } from './model'
+import type { Op, State } from './model'
 
 const AT = '2026-11-18T10:00:00.000Z'
 
@@ -144,6 +144,15 @@ test('a goal from another label becomes Now under the label it was focused from'
   let s = ok(applyOp(emptyState(), { kind: 'add', texts: ['A'], label: 'initiatives' }, AT)).state
   s = ok(applyOp(s, { kind: 'focus', goal: 1, label: 'app' }, AT)).state
   expect(s.focus).toEqual({ app: 1 })
+})
+
+test('Done today follows a step that moved, so unticking it still drops it', () => {
+  let s = ok(applyOp(emptyState(), { kind: 'add', texts: ['G'], label: null }, AT)).state
+  const ops: Op[] = [{ kind: 'sub', goal: 1, texts: ['First', 'Second'] }, { kind: 'tick', goal: 1, sub: 1 }, { kind: 'order', goal: 1, sub: 1, dir: 'down' }]
+  for (const op of ops) s = ok(applyOp(s, op, AT)).state
+  expect(s.today!.items).toMatchObject([{ ref: '1.2', text: 'First' }])
+  s = ok(applyOp(s, { kind: 'tick', goal: 1, sub: 2 }, AT)).state
+  expect(s.today!.items).toEqual([])
 })
 
 test('Today collects ticks, finished goals and ad-hoc work, and starts fresh each day', () => {

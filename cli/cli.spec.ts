@@ -71,6 +71,17 @@ test('watch --once draws the goals and the count', () => {
   expect(r.stdout).not.toContain('t today') // no keys to press
 })
 
+test('watch: card borders line up with the rows and both buttons fit', () => {
+  const w = world()
+  cli(w, ['mcp'], ['add @here Mine', 'did x1', 'did x2', 'did x3', 'group Alpha work: t1, t2, t3'].map((c, i) => rpc(i + 1, 'tools/call', { name: 'update_goals', arguments: { command: c } })).join('\n') + '\n')
+  for (const n of [24, 44]) {
+    const { stdout } = cli(w, ['watch', '--once'], '', { COLUMNS: String(n) })
+    const at = (re: RegExp) => stdout.split('\n').find(l => re.test(l))!.length
+    expect([at(/Done today/), at(/╭/)]).toEqual([n - 1, n - 1])
+    expect(stdout).toMatch(/\[ Group \] +\[ Dismiss \]/)
+  }
+})
+
 test.if(!!Bun.which('tmux'))('watch: t, p and a open and close parts at once, q quits', async () => {
   const w = world()
   cli(w, ['mcp'], ['add @here Card research; Demo prep; Blocked', 'sub 1 Read docs; Call', 'wait 3 legal', 'done 2'].map((c, i) => rpc(i + 1, 'tools/call', { name: 'update_goals', arguments: { command: c } })).join('\n') + '\n')

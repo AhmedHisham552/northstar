@@ -377,6 +377,9 @@ function apply(s: State, op: Op, at: string): Result {
     const active = { ...s.active }
     for (const [a] of moved) for (const k of Object.keys(active)) if (k === `${g.id}.${a}`) delete s.active![k]
     for (const [a, b] of moved) if (active[`${g.id}.${a}`]) s.active = { ...s.active, [`${g.id}.${b}`]: active[`${g.id}.${a}`]! }
+    // Done today points at steps by number too.
+    const refs = new Map(moved.map(([a, b]) => [`${g.id}.${a}`, `${g.id}.${b}`]))
+    for (const i of s.today?.items ?? []) if (i.ref) i.ref = refs.get(i.ref) ?? i.ref
     for (const [i, x] of g.subs.entries()) x.id = i + 1
     g.nextSub = g.subs.length + 1
     log(g, 'sub.renumber', { note: moved.map(([a, b]) => `${a}:${b}`).join(',') })
