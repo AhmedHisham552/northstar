@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { emptyState } from './model'
 import type { Event } from './model'
-import { appendEvent, dataDir, loadState, migrate, readEvents, saveState } from './store'
+import { appendEvents, dataDir, loadState, migrate, readEvents, saveState } from './store'
 import type { Io } from './store'
 
 function memIo(store: Record<string, unknown> = {}) {
@@ -16,6 +16,10 @@ function memIo(store: Record<string, unknown> = {}) {
       return files.get(p)!
     },
     write: async (p, t) => void files.set(p, t),
+    create: async (p, t) => !files.has(p) && !!files.set(p, t),
+    mark: async (p, t) => void files.set(p, t),
+    remove: async p => void files.delete(p),
+    sleep: async () => undefined,
     list: async p => [...files.keys()].filter(k => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/')).map(k => k.slice(p.length + 1)),
     storeGet: async k => store[k],
     storeSet: async (k, v) => void (store[k] = v),
@@ -49,9 +53,8 @@ test('state round-trips and a missing file is empty', async () => {
 
 test('events go to one file per month and come back in order', async () => {
   const { io, files } = memIo()
-  await appendEvent(io, '/d', ev('2026-11-02T09:00:00+02:00', 'b'))
-  await appendEvent(io, '/d', ev('2026-11-03T09:00:00+02:00', 'c'))
-  await appendEvent(io, '/d', ev('2026-10-30T09:00:00+02:00', 'a'))
+  await appendEvents(io, '/d', [ev('2026-11-02T09:00:00+02:00', 'b')])
+  await appendEvents(io, '/d', [ev('2026-11-03T09:00:00+02:00', 'c'), ev('2026-10-30T09:00:00+02:00', 'a')])
   expect(files.get('/d/log/2026-11.jsonl')!.trim().split('\n')).toHaveLength(2)
   expect((await readEvents(io, '/d', '2026-12-01')).map(e => e.text)).toEqual(['a', 'b', 'c'])
   expect((await readEvents(io, '/d', '2026-10-31')).map(e => e.text)).toEqual(['a'])
