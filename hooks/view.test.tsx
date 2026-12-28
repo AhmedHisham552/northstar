@@ -54,12 +54,12 @@ test('pane shows this goal open, the rest closed under repo headings, and cuts l
     const ui = await $.ui.mount(PANE(surface))
     expect(await texts(ui, /^✦/)).toMatch(/^✦ Northstar +$/)
     expect(await texts(ui, /goals$/)).toBe('  5 goals')
-    expect(await button(ui, 'g1')).toMatch(/^▶ #1 Card research +1 left$/)
-    expect(await button(ui, 's1.2')).toBe('  ○ 1.2 Pricing call')
+    expect(await button(ui, 'g1')).toMatch(/^▶ a Card research +1 left$/)
+    expect(await button(ui, 's1.2')).toBe('  ○ a2 Pricing call')
     expect(await button(ui, 's1.1')).toBeUndefined() // finished steps wait behind the done line
     expect(await button(ui, 'd1')).toBe('  ✓ 1 done')
     expect(await button(ui, 'f1')).toBeUndefined()
-    expect(await button(ui, 'g2')).toBe('▸ #2 Demo prep')
+    expect(await button(ui, 'g2')).toBe('▸ b Demo prep')
     expect(await texts(ui, /^shop$/)).toBe('shop')
     expect(await texts(ui, /^General$/)).toBe('General')
     expect(await button(ui, 'lother')).toBe('other')
@@ -76,7 +76,7 @@ test('a finished goal leaves the list and is under Done today, only on its day',
   const ui = await $.ui.mount(PANE('terminal'))
   expect(await texts(ui, /Old/)).toBeUndefined()
   expect(await button(ui, 'g2')).toBeUndefined()
-  expect(await texts(ui, /#2 New/)).toBe('  ✓ #2 New')
+  expect(await texts(ui, /t1 New/)).toBe('  ✓ t1 New')
   expect(await texts(ui, /goal$/)).toBe('  1 goal')
   await ui.unmount()
 })
@@ -105,13 +105,13 @@ test('a closed goal says what is next, what it waits for, or how far it is', asy
   on('state.get', () => view(s))
   on('clock.now', () => ({ value: Date.parse(AT) }))
   const ui = await $.ui.mount(PANE('terminal'))
-  expect(await button(ui, 'g1')).toMatch(/^▸ #1 Steps +2 left$/)
+  expect(await button(ui, 'g1')).toMatch(/^▸ a Steps +2 left$/)
   expect(await texts(ui, /^  next: /)).toBe('  next: Do this')
   expect(await texts(ui, /waiting: a reply/)).toBe('  waiting: a reply')
   expect(await texts(ui, /waiting: access/)).toBe('  waiting: access')
-  expect(await button(ui, 'g4')).toMatch(/^▸ #4 Moved +40%$/)
-  expect(await button(ui, 'g5')).toMatch(/^▸ #5 Finished steps +all done$/)
-  expect(await button(ui, 'g6')).toBe('▸ #6 Plain')
+  expect(await button(ui, 'g4')).toMatch(/^▸ d Moved +40%$/)
+  expect(await button(ui, 'g5')).toMatch(/^▸ e Finished steps +all done$/)
+  expect(await button(ui, 'g6')).toBe('▸ f Plain')
   await ui.unmount()
 })
 
@@ -122,19 +122,19 @@ test('a click opens a goal without focusing it, and its done line opens the fini
   expect([now().flipped, now().state.focus]).toEqual([['§2'], state.focus])
   await ui.unmount()
   ui = await $.ui.mount(PANE('terminal'))
-  expect(await button(ui, 'g2')).toMatch(/^▾ #2 Demo prep +$/)
-  expect(await button(ui, 's2.2')).toMatch(/^ ⏸  2\.2 Room +waiting$/)
+  expect(await button(ui, 'g2')).toMatch(/^▾ b Demo prep +$/)
+  expect(await button(ui, 's2.2')).toMatch(/^ ⏸  b2 Room +waiting$/)
   expect(await button(ui, 'f2')).toBe('▶')
   await ui.press({ key: 'd2' })
   await ui.unmount()
   ui = await $.ui.mount(PANE('terminal'))
-  expect(await button(ui, 's2.1')).toBe('    ✓ 2.1 Slides')
+  expect(await button(ui, 's2.1')).toBe('    ✓ b1 Slides')
   await ui.unmount()
 })
 
 test('a new focus opens its goal and closes the last one, whatever was open', () => {
   const at = (goal: number, ...flipped: string[]): View => ({ state: { ...state, focus: { shop: goal } }, label: 'shop', today: DAY, flipped })
-  // Opened by hand, then focused: still open. The old one closes. #4 stays as it was.
+  // Opened by hand, then focused: still open. The old one closes. d stays as it was.
   expect(follow(at(1, '§2', '§4'), at(2, '§2', '§4')).flipped).toEqual(['§4'])
   // Closed by hand while focused, then left.
   expect(follow(at(1, '§1'), at(2, '§1')).flipped).toEqual([])
@@ -176,7 +176,7 @@ test('a pane without clicks lists all of Done today; with nothing open it says s
   expect(draw({ ...busy, goals: [] }, {})).toContain('No goals yet.')
   expect(draw({ ...busy, goals: busy.goals.map(g => ({ ...g, doneAt: AT })) }, {})).toContain('Nothing open.')
   // An open goal keeps its count after the button.
-  expect(draw(busy, { flipped: ['§2'], state: build([{ kind: 'sub', goal: 2, texts: ['Room'] }], AT, state) }, { focus: () => {} }, 60)).toMatch(/#2 Demo prep +▶ work on this  \d+ left/)
+  expect(draw(busy, { flipped: ['§2'], state: build([{ kind: 'sub', goal: 2, texts: ['Room'] }], AT, state) }, { focus: () => {} }, 60)).toMatch(/b Demo prep +▶ work on this  \d+ left/)
   const parked = [{ goal: busy.goals[1]!, why: 'no next step' as const, days: 3 }]
   expect(draw(busy, { parked }, {}, 24)).not.toContain('no next step')
   expect(draw(busy, { parked }, {}, 40)).toContain('no next step · add one')
@@ -208,9 +208,9 @@ test('commands write goals.json and the month log, summaries add a post', async 
   const run = async (args: string) => ((await $.command.run({ command: 'ns', args } as never)) as unknown as { text: string }).text
   await run('add @here Card research; Demo prep')
   await run('sub 1 Read docs; Pricing call')
-  await run('tick 1.1 "quick win"')
+  await run('tick a1 "quick win"')
   expect(await run('tick 9.9')).toBe('no goal #9')
-  expect(await run('')).toContain('/northstar:work <n|n.m>')
+  expect(await run('')).toContain('/northstar:work a b2')
   // /northstar is the long name for /ns: same command, same answer.
   expect(((await $.command.run({ command: 'northstar', args: 'tick 9.9' } as never)) as unknown as { text: string }).text).toBe('no goal #9')
 
@@ -219,24 +219,24 @@ test('commands write goals.json and the month log, summaries add a post', async 
   other.goals[0].subs[1].done = true
   files.set('/home/u/.northstar/goals.json', JSON.stringify(other))
   await $.prompt.submit({ text: 'next', wait: false, origin: { kind: 'composer' } } as never)
-  expect(lastContext.join('\n')).toContain('1.2 [x] Pricing call')
-  expect(await run('work [1]')).toBe('Run /northstar:work 1 to start working on #1.')
-  expect(await run('work 1.2 workflow')).toBe('Run /northstar:work 1.2 workflow to start working on #1.2.')
+  expect(lastContext.join('\n')).toContain('a2 [x] Pricing call')
+  expect(await run('work [1]')).toBe('Run /northstar:work a to start working on a.')
+  expect(await run('work 1.2 workflow')).toBe('Run /northstar:work a2 workflow to start working on a2.')
   expect(submitted).toEqual(['next'])
   const viaTool = (await $.tool.call({ tool: 'mcp__northstar__update_goals', command: 'work 1' } as never)) as unknown as { result?: string; text?: string }
-  expect(String(viaTool.result ?? viaTool.text)).toMatch(/^Orchestrate work on my goal:\n#1 Card research/)
-  const subOnly = (await $.tool.call({ tool: 'mcp__northstar__update_goals', command: 'work 1.9' } as never)) as unknown as { result?: string }
-  expect(subOnly.result).toBe('no sub-task 1.9')
+  expect(String(viaTool.result ?? viaTool.text)).toMatch(/^Orchestrate work on my goal:\na Card research/)
+  const subOnly = (await $.tool.call({ tool: 'mcp__northstar__update_goals', command: 'work a9' } as never)) as unknown as { result?: string }
+  expect(subOnly.result).toBe('no sub-task a9')
   await run('focus 1')
 
   const saved = JSON.parse(files.get('/home/u/.northstar/goals.json')!)
   expect(saved.focus).toEqual({ shop: 1 })
-  expect(saved.goals[0]).toMatchObject({ id: 1, label: 'shop', subs: [{ done: true }, { done: true }] }) // 1.2 was ticked by the other session
+  expect(saved.goals[0]).toMatchObject({ id: 1, label: 'shop', subs: [{ done: true }, { done: true }] }) // a2 was ticked by the other session
   const log = files.get('/home/u/.northstar/log/2026-11.jsonl')!.trim().split('\n').map(l => JSON.parse(l).type)
   expect(log).toEqual(['goal.add', 'goal.add', 'sub.add', 'sub.add', 'sub.done', 'goal.focus'])
   await run('add Tmp A; Tmp B')
-  expect(await run('rm [3, 4]')).toBe('goal remove: #3 Tmp A\ngoal remove: #4 Tmp B')
-  expect(await run('rm 3')).toBe('no goal #3')
+  expect(await run('rm [3, 4]')).toBe('goal remove: c Tmp A\ngoal remove: d Tmp B')
+  expect(await run('rm 3')).toBe('no goal c')
 
   const today = await run('today')
   expect(today).toContain('DONE        ◑ Card research  1/2\n              ✓ Read docs')
@@ -265,7 +265,7 @@ test('commands write goals.json and the month log, summaries add a post', async 
 
   // Ad-hoc work, grouped from the card with /ns yes.
   for (const w of ['rename', 'move', 'sub-tasks fix']) expect(await run(`did ${w}`)).toBe(`logged today: ${w}`)
-  expect(await run('group Northstar: 1, 2, 3')).toContain('Suggested in the pane')
+  expect(await run('group Northstar: t2, t3, 4')).toContain('Suggested in the pane')
   expect(await run('yes')).toMatch(/^grouped: #\d+ Northstar$/)
   expect(JSON.parse(files.get('/home/u/.northstar/goals.json')!).goals.at(-1)).toMatchObject({ text: 'Northstar', label: 'shop', subs: [{ done: true }, { done: true }, { done: true }] })
   expect(await run('no')).toBe('nothing to dismiss')
@@ -291,10 +291,10 @@ test('a resumed session with no view seeds it on the next prompt', async ($, on)
   on('prompt.submit', (_, e) => ((context = (e as { context?: readonly string[] }).context ?? []), { text: e.text }) as never)
   // Twice: an unchanged goals.json must not skip the seeding.
   for (let i = 0; i < 2; i++) await $.prompt.submit({ text: 'hi', wait: false, origin: { kind: 'composer' } } as never)
-  expect(context.join('\n')).toContain('#1 Card research [shop] (NOW)')
+  expect(context.join('\n')).toContain('a Card research [shop] (NOW)')
   const ui = await $.ui.mount(PANE('terminal'))
   expect(await texts(ui, /Loading goals/)).toBeUndefined()
-  expect(await button(ui, 'g1')).toMatch(/^▶ #1 Card research/)
+  expect(await button(ui, 'g1')).toMatch(/^▶ a Card research/)
   await ui.unmount()
 })
 
@@ -308,7 +308,7 @@ test('work on this focuses a parked goal, which unparks it, open', async ($, on)
   const now = live(on, s, { session: 'a', flipped: ['§parked', '§4', '§2'] })
   on('session.id', () => ({ value: 'a' }) as never)
   let ui = await $.ui.mount(PANE('terminal'))
-  expect(await button(ui, 'g4')).toMatch(/^  ▾ #4 Other repo work +$/)
+  expect(await button(ui, 'g4')).toMatch(/^  ▾ d Other repo work +$/)
   await ui.press({ key: 'f4' })
   await ui.unmount()
   expect(toasts).toEqual([])
@@ -316,7 +316,7 @@ test('work on this focuses a parked goal, which unparks it, open', async ($, on)
   expect(now().flipped).toEqual(['§parked', '§2'])
   ui = await $.ui.mount(PANE('terminal'))
   expect(await button(ui, 'parked')).toBeUndefined()
-  expect(await button(ui, 'g4')).toBe('▶ #4 Other repo work')
+  expect(await button(ui, 'g4')).toBe('▶ d Other repo work')
   await ui.unmount()
 })
 
@@ -347,10 +347,10 @@ test('Claude gets the goals with each prompt, and the hint line gets the NOW tai
     return <Text>hint</Text>
   })
   await $.prompt.submit({ text: 'look at the card pricing', wait: false, origin: { kind: 'composer' } } as never)
-  expect(context.join('\n')).toContain('#1 Card research [shop] (NOW)')
+  expect(context.join('\n')).toContain('a Card research [shop] (NOW)')
 
   const ui = await $.ui.mount({ plugin: 'northstar', surface: 'terminal', component: 'PromptHint', props: { isDraft: false, isWorking: false, hint: '? for shortcuts', modes: [] } } as never)
-  expect(seen).toBe('· ◎ Now ◑ #1 Card research 1/2')
+  expect(seen).toBe('· ◎ Now ◑ a Card research 1/2')
   await ui.unmount()
 })
 
@@ -358,7 +358,7 @@ test('another label is open by default', async ($, on) => {
   on('state.get', () => view(state))
   const ui = await $.ui.mount(PANE('terminal'))
   expect(await button(ui, 'lother')).toBe('other')
-  expect(await button(ui, 'g4')).toBe('▸ #4 Other repo work')
+  expect(await button(ui, 'g4')).toBe('▸ d Other repo work')
   await ui.unmount()
 })
 
@@ -377,9 +377,9 @@ test('work in progress spins in the pane', async ($, on) => {
   on('state.get', (_, e) => ((e as { key: string }).key === 'frame' ? { value: { value: 3, version: 1 } } : view(r2.state)) as never)
   on('clock.now', () => ({ value: Date.parse(AT) + 60_000 }) as never)
   const ui = await $.ui.mount(PANE('terminal'))
-  expect(await button(ui, 's1.2')).toContain('⠸ 1.2 Pricing call')
-  expect(await button(ui, 'g2')).toMatch(/^⠸ #2 Demo prep/)
-  expect(await button(ui, 'g1')).toMatch(/^▶ #1/) // open: only the step spins
+  expect(await button(ui, 's1.2')).toContain('⠸ a2 Pricing call')
+  expect(await button(ui, 'g2')).toMatch(/^⠸ b Demo prep/)
+  expect(await button(ui, 'g1')).toMatch(/^▶ a/) // open: only the step spins
   await ui.unmount()
 })
 
@@ -388,7 +388,7 @@ test('a closed goal spins while one of its steps is in progress', async ($, on) 
   on('state.get', (_, e) => ((e as { key: string }).key === 'frame' ? { value: { value: 3, version: 1 } } : view(s, '§1')) as never)
   on('clock.now', () => ({ value: Date.parse(AT) + 60_000 }) as never)
   const ui = await $.ui.mount(PANE('terminal'))
-  expect(await button(ui, 'g1')).toMatch(/^⠸ #1/)
+  expect(await button(ui, 'g1')).toMatch(/^⠸ a/)
   await ui.unmount()
 })
 
@@ -405,19 +405,19 @@ test('a summary draws framed with accent keys and a post', async ($, on) => {
 test('Today lists the newest five with a grouping card, and Group files them', async ($, on) => {
   let s = build([{ kind: 'add', texts: ['Card research'], label: 'shop' }, { kind: 'sub', goal: 1, texts: ['Read docs'] }, { kind: 'tick', goal: 1, sub: 1 }])
   for (const text of ['a', 'b', 'c', 'd', 'e']) s = build([{ kind: 'did', text, label: 'shop' }], AT, s)
-  s = build([{ kind: 'group', title: 'Letters', ids: [1, 2, 3] }], AT, s)
+  s = build([{ kind: 'group', title: 'Letters', ids: [3, 4, 5] }], AT, s)
   const shown = live(on, s)
   let ui = await $.ui.mount(PANE('terminal'))
   expect(await button(ui, 'today')).toMatch(/^▸ Done today +7$/)
   // Closed, the card still shows.
   expect(await texts(ui, /^Group as a goal\?$/)).toBe('Group as a goal?')
-  expect(await texts(ui, /5 e$/)).toBeUndefined()
+  expect(await texts(ui, /t7 e$/)).toBeUndefined()
   await ui.press({ key: 'today' })
   expect(shown().flipped).toEqual(['§today'])
   await ui.unmount()
   ui = await $.ui.mount(PANE('terminal'))
-  expect(await texts(ui, /· 5 e$/)).toBe('  · 5 e')
-  expect(await texts(ui, /✓ 1\.1 Read docs$/)).toBeUndefined() // the oldest two are past the first five
+  expect(await texts(ui, /· t7 e$/)).toBe('  · t7 e')
+  expect(await texts(ui, /✓ t1 Read docs$/)).toBeUndefined() // the oldest two are past the first five
   expect(await button(ui, 'all')).toContain('+2 more')
   expect(await button(ui, 'accept')).toBe('[ Group ]')
   await ui.unmount()
@@ -444,8 +444,8 @@ test('another live tab\'s goal sits closed in its repo group', async ($, on) => 
   on('state.get', () => ({ value: { value: { state: two, label: 'shop', today: DAY, session: 'a' }, version: 1 } }))
   on('clock.now', () => ({ value: Date.parse(AT) }))
   const ui = await $.ui.mount(PANE('terminal'))
-  expect(await button(ui, 'g2')).toBe('▶ #2 Demo prep')
-  expect(await button(ui, 'g1')).toMatch(/^▸ #1 Card research +1 left$/)
+  expect(await button(ui, 'g2')).toBe('▶ b Demo prep')
+  expect(await button(ui, 'g1')).toMatch(/^▸ a Card research +1 left$/)
   expect(await button(ui, 's1.2')).toBeUndefined()
   await ui.unmount()
 })
@@ -474,7 +474,7 @@ const draw = (s: State, opts: object, extra: object = {}) =>
 const steps = build([{ kind: 'sub', goal: 2, texts: ['Slides'] }], AT, state)
 
 test('openGoals: current, all or none start open, and a click goes against that', () => {
-  const [now, two] = [/1\.2 Pricing call/, /2\.1 Slides/]
+  const [now, two] = [/a2 Pricing call/, /b1 Slides/]
   const opens = (openGoals: string | undefined, ...flipped: string[]) => [now, two].map(re => re.test(draw(steps, { openGoals }, { flipped })))
   expect(opens(undefined)).toEqual([true, false])
   expect(opens('current')).toEqual([true, false])
@@ -501,7 +501,7 @@ test('doneToday: closed, open or hidden; hidden keeps the grouping card', () => 
   expect(draw(s, { doneToday: 'open' })).toContain('Fixed it')
   expect(draw(s, { doneToday: 'open' }, { flipped: ['§today'] })).not.toContain('Fixed it')
   for (const flipped of [[], ['§today']]) expect(draw(s, { doneToday: 'hidden' }, { flipped })).not.toMatch(/Done today|Fixed it/)
-  const card = draw(build([{ kind: 'group', title: 'Letters', ids: [1, 2, 3] }], AT, s), { doneToday: 'hidden' })
+  const card = draw(build([{ kind: 'group', title: 'Letters', ids: [2, 3, 4] }], AT, s), { doneToday: 'hidden' })
   expect(card).toMatch(/Group as a goal\?.*\[ Group \]/s)
   expect(card).not.toContain('Done today')
 })
@@ -513,15 +513,15 @@ test('goalsShown repo: this repo and the current goal, the rest and their parked
   const shut = draw(state, opts, { parked, flipped: ['§parked'] })
   expect(shut).toContain('▸ 3 goals outside this repo')
   expect(shut).toMatch(/Parked +1\n/)
-  expect(shut).toContain('#2 Demo prep')
-  expect(shut).not.toMatch(/#3|#4|#5|General/)
+  expect(shut).toContain('b Demo prep')
+  expect(shut).not.toMatch(/c Write|d Other|e A very|General/)
   for (const key of ['§outside', '§every']) {
     const all = draw(state, opts, { parked, flipped: ['§parked', key] })
     expect(all).toContain('▾ 3 goals outside this repo')
-    expect(all).toMatch(/#3 Write post.*Parked +2\n.*#4 Other repo work/s)
+    expect(all).toMatch(/c Write post.*Parked +2\n.*d Other repo work/s)
   }
   // The current goal shows whatever its repo.
-  expect(draw({ ...state, focus: { shop: 4 } }, opts)).toMatch(/▶ #4 Other repo work.*▸ 2 goals outside this repo/s)
+  expect(draw({ ...state, focus: { shop: 4 } }, opts)).toMatch(/▶ d Other repo work.*▸ 2 goals outside this repo/s)
 })
 
 test('settings reach the plugin pane; the row and /ns @label open what goalsShown leaves out', { options: { openGoals: 'none', goalsShown: 'repo', doneToday: 'open' } }, async ($, on) => {

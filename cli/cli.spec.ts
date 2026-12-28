@@ -38,7 +38,7 @@ test('mcp: handshake, one tool, update_goals writes goals.json and the log, erro
   expect(out[0].result.protocolVersion).toBe('2025-06-18')
   expect(out[0].result.instructions.length).toBeLessThan(250)
   expect(out[1].result.tools.map((t: { name: string }) => t.name)).toEqual(['update_goals'])
-  expect(out[2].result.content[0].text).toBe('goal add: #1 Card research')
+  expect(out[2].result.content[0].text).toBe('goal add: a Card research')
   expect(JSON.parse(readFileSync(join(w.dir, 'goals.json'), 'utf8')).goals[0]).toMatchObject({ text: 'Card research', label: 'shop' })
   expect(readdirSync(join(w.dir, 'log'))).toHaveLength(1)
   expect(out[3].result.content[0].text).toBe('no goal #9')
@@ -53,7 +53,7 @@ test('hook: codex and gemini get the goals as additionalContext; auto-update off
     const r = cli(w, ['hook', agent!], stdin)
     const o = JSON.parse(r.stdout).hookSpecificOutput
     expect(o.hookEventName).toBe(event!)
-    expect(o.additionalContext).toContain('#1 Card research [shop]')
+    expect(o.additionalContext).toContain('a Card research [shop]')
   }
   expect(cli(w, ['hook', 'codex'], stdin, { NORTHSTAR_AUTO_UPDATE: '0' }).stdout.trim()).toBe('{}')
   const bad = cli(w, ['hook', 'gemini'], '{not json')
@@ -65,7 +65,7 @@ test('watch --once draws the goals and the count', () => {
   cli(w, ['mcp'], ['add @here Card research; Demo prep', 'done 2'].map((c, i) => rpc(i + 1, 'tools/call', { name: 'update_goals', arguments: { command: c } })).join('\n') + '\n')
   const r = cli(w, ['watch', '--once'], '', { COLUMNS: '40' })
   expect(r.stdout).toContain('✦ Northstar')
-  expect(r.stdout).toContain('▸ #1 Card research')
+  expect(r.stdout).toContain('▸ a Card research')
   expect(r.stdout).toContain('1 goal')
   expect(r.stdout).toMatch(/▸ Done today +1/)
   expect(r.stdout).not.toContain('t today') // no keys to press
@@ -86,13 +86,13 @@ test.if(!!Bun.which('tmux'))('watch: t, p and a open and close parts at once, q 
   try {
     await screen(s => s.includes('t today · p parked · a all') && s.includes('▸ Done today') && !s.includes('work on this'))
     press('t')
-    await screen(s => /✓ #2 Demo prep/.test(s))
+    await screen(s => /✓ t1 Demo prep/.test(s))
     press('p')
-    await screen(s => /▸ #3 Blocked/.test(s))
+    await screen(s => /▸ c Blocked/.test(s))
     press('a')
-    await screen(s => s.includes('○ 1.2 Call') && s.includes('waiting on legal'))
+    await screen(s => s.includes('○ a2 Call') && s.includes('waiting on legal'))
     press('apt') // arrives as one chunk
-    await screen(s => s.includes('next: Read docs') && !s.includes('#3 Blocked') && !s.includes('#2 Demo prep'))
+    await screen(s => s.includes('next: Read docs') && !s.includes('c Blocked') && !s.includes('t1 Demo prep'))
     press('q')
     await screen(s => !s.includes('Northstar'))
   } finally {
@@ -104,8 +104,8 @@ test('the shell variables reach the terminal pane, and the parked reminder both 
   const w = world()
   cli(w, ['mcp'], ['add @here Card research', 'sub 1 Read docs', 'add Write post', 'add @here Blocked', 'wait 3 legal', 'did Fixed it'].map((c, i) => rpc(i + 1, 'tools/call', { name: 'update_goals', arguments: { command: c } })).join('\n') + '\n')
   const pane = (env: Record<string, string> = {}) => cli(w, ['watch', '--once'], '', { COLUMNS: '40', ...env }).stdout
-  expect(pane()).not.toMatch(/1\.1 Read docs|Fixed it|outside/)
-  expect(pane({ NORTHSTAR_OPEN_GOALS: 'all' })).toContain('1.1 Read docs')
+  expect(pane()).not.toMatch(/a1 Read docs|Fixed it|outside/)
+  expect(pane({ NORTHSTAR_OPEN_GOALS: 'all' })).toContain('a1 Read docs')
   expect(pane({ NORTHSTAR_DONE_TODAY: 'open' })).toContain('Fixed it')
   expect(pane({ NORTHSTAR_DONE_TODAY: 'hidden' })).not.toContain('Done today')
   const repo = pane({ NORTHSTAR_GOALS_SHOWN: 'repo' })
@@ -355,7 +355,7 @@ test('mcp: an empty command returns the current goals', () => {
   const r = cli(w, ['mcp'], ['', 'add Card research', 'sub 1 Outline', ' '].map((c, i) => rpc(i, 'tools/call', { name: 'update_goals', arguments: { command: c } })).join('\n') + '\n')
   const text = r.stdout.trim().split('\n').map(l => JSON.parse(l).result.content[0].text)
   expect(text[0]).toBe('(no open goals)')
-  expect(text[3]).toBe('#1 Card research [general] 0/1\n  1.1 [ ] Outline')
+  expect(text[3]).toBe('a Card research [general] 0/1\n  a1 [ ] Outline')
 })
 
 const SKILL = '.codex/skills/ns/SKILL.md'

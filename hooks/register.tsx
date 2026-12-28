@@ -1,11 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import { isActive } from './model'
+import { emptyState, isActive, nameOf } from './model'
 import type { Op } from './model'
 import { idle, idleStops } from './idle'
 import { repoLabel } from './label'
-import { parse } from './parse'
 import type { Cmd } from './parse'
 import { dataDir, engineIo, loadState, migrate } from './store'
 import type { Engine } from './store'
@@ -182,11 +181,12 @@ export const register: Register = (on, options) => {
   for (const command of NAMES)
     on('command.run', { command }, async ($, e) => {
       await $.ui.open({ id: PANE, title: 'Northstar', columns: 32, backgroundColor: 'transparent' })
-      const cmd = parse(e.args)
+      const cmd = await ops.parseIn(await ctxOf($, o), e.args)
       // A command can't start a turn; the plugin's /northstar:work skill does.
       if (cmd.kind === 'work') {
-        const what = cmd.items.flatMap(i => (i.subs ? i.subs.map(x => `${i.goal}.${x}`) : [String(i.goal)]))
-        return { text: `Run /northstar:work ${what.join(' ')}${cmd.mode ? ` ${cmd.mode}` : ''} to start working on ${what.map(n => `#${n}`).join(', ')}.` }
+        const s = (await read($, view))?.state ?? emptyState()
+        const what = cmd.items.flatMap(i => (i.subs ? i.subs.map(x => nameOf(s, i.goal, x)) : [nameOf(s, i.goal)]))
+        return { text: `Run /northstar:work ${what.join(' ')}${cmd.mode ? ` ${cmd.mode}` : ''} to start working on ${what.join(', ')}.` }
       }
       return { text: await run($, o, cmd) }
     })
@@ -194,7 +194,7 @@ export const register: Register = (on, options) => {
   on('tool.run', { tool: TOOL }, async ($, e) => {
     // The tool's arguments arrive on the event itself.
     const args = e as unknown as { command?: string; input?: { command?: string } }
-    const cmd = parse(args.command ?? args.input?.command ?? '')
+    const cmd = await ops.parseIn(await ctxOf($, o), args.command ?? args.input?.command ?? '')
     const before = await read($, view)
     const result = await run($, o, cmd)
     for (const op of cmd.kind === 'op' ? [cmd.op] : cmd.kind === 'ops' ? cmd.ops : [])
@@ -202,7 +202,7 @@ export const register: Register = (on, options) => {
     // Claude changed the tracker on its own: say so, with the way back for a focus switch.
     if (cmd.kind === 'op' && ['focus', 'tick', 'done', 'progress', 'did'].includes(cmd.op.kind) && !/^(no |Not saved)/.test(result)) {
       const prev = before?.state ? focused({ ...before, state: before.state })?.id : undefined
-      const undo = cmd.op.kind === 'focus' && prev && prev !== cmd.op.goal ? ` · /ns focus ${prev} to undo` : ''
+      const undo = cmd.op.kind === 'focus' && prev && prev !== cmd.op.goal ? ` · /ns focus ${nameOf(before!.state!, prev)} to undo` : ''
       $.ui.toast(`Northstar: ${result.split('\n').at(-1)}${undo}`)
     }
     return { result } as never

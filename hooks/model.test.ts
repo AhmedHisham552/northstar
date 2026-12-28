@@ -49,7 +49,7 @@ test('done with open subs lists them', () => {
 
 test('manual progress is refused on a goal with subs, logged otherwise', () => {
   const s = seeded()
-  expect(applyOp(s, { kind: 'progress', goal: 1, value: 40 }, AT)).toEqual({ error: 'goal 1 has sub-tasks; tick them instead' })
+  expect(applyOp(s, { kind: 'progress', goal: 1, value: 40 }, AT)).toEqual({ error: 'goal a has sub-tasks; tick them instead' })
   const r = ok(applyOp(s, { kind: 'progress', goal: 2, value: 40 }, AT))
   expect(r.events[0]).toMatchObject({ type: 'goal.progress', goal: 2, from: 0, to: 40 })
   expect(progressOf(r.state.goals[1]!)).toBe(40)
@@ -81,7 +81,7 @@ test('RF1: unknown goal or sub is an error and changes nothing', () => {
   const before = JSON.stringify(s)
   expect(applyOp(s, { kind: 'tick', goal: 9, sub: 9 }, AT)).toEqual({ error: 'no goal #9' })
   expect(applyOp(s, { kind: 'done', goal: 42 }, AT)).toEqual({ error: 'no goal #42' })
-  expect(applyOp(s, { kind: 'tick', goal: 1, sub: 9 }, AT)).toEqual({ error: 'no sub-task 1.9' })
+  expect(applyOp(s, { kind: 'tick', goal: 1, sub: 9 }, AT)).toEqual({ error: 'no sub-task a9' })
   expect(JSON.stringify(s)).toBe(before)
 })
 
@@ -109,7 +109,7 @@ test('start and stop mark work in progress; ticking or finishing ends it', () =>
   s = ok(applyOp(s, { kind: 'start', goal: 1 }, AT)).state
   s = ok(applyOp(s, { kind: 'stop' }, AT)).state
   expect(s.active).toEqual({})
-  expect(applyOp(s, { kind: 'start', goal: 1, sub: 9 }, AT)).toEqual({ error: 'no sub-task 1.9' })
+  expect(applyOp(s, { kind: 'start', goal: 1, sub: 9 }, AT)).toEqual({ error: 'no sub-task a9' })
 })
 
 test('isActive ignores marks older than 8 hours', () => {
@@ -137,7 +137,7 @@ test('rename a goal keeps its sub-tasks and details; rename a sub-task', () => {
   const sub = ok(applyOp(r.state, { kind: 'rename', goal: 1, sub: 1, text: 'y' }, AT))
   expect(sub.state.goals[0]!.subs[0]!.text).toBe('y')
   expect(sub.events[0]).toMatchObject({ type: 'sub.rename', sub: 1, text: 'y' })
-  expect(applyOp(r.state, { kind: 'rename', goal: 1, sub: 9, text: 'z' }, AT)).toEqual({ error: 'no sub-task 1.9' })
+  expect(applyOp(r.state, { kind: 'rename', goal: 1, sub: 9, text: 'z' }, AT)).toEqual({ error: 'no sub-task a9' })
 })
 
 test('a goal from another label becomes Now under the label it was focused from', () => {
@@ -155,7 +155,7 @@ test('Today collects ticks, finished goals and ad-hoc work, and starts fresh eac
   s = ok(applyOp(s, { kind: 'tick', goal: 1, sub: 1 }, AT)).state // untick drops it again
   expect(s.today!.items.map(i => i.ref ?? i.id)).toEqual([1, '#2'])
   const next = ok(applyOp(s, { kind: 'did', text: 'Tomorrow', label: null }, '2026-11-19T09:00:00.000Z'))
-  expect(next.state.today).toEqual({ day: '2026-11-19', items: [{ id: 2, text: 'Tomorrow', label: null }] })
+  expect(next.state.today).toEqual({ day: '2026-11-19', items: [{ id: 2, n: 1, text: 'Tomorrow', label: null }] })
   expect(next.events[0]).toMatchObject({ type: 'adhoc.done', goal: 0, sub: 2, text: 'Tomorrow' })
 })
 
@@ -163,12 +163,12 @@ test('undo removes a logged item, the newest by default, and drops a card that u
   let s = emptyState()
   for (const text of ['a', 'b', 'c']) s = ok(applyOp(s, { kind: 'did', text, label: null }, AT)).state
   s = ok(applyOp(s, { kind: 'group', title: 'X', ids: [1, 2] }, AT)).state
-  const r = ok(applyOp(s, { kind: 'undo', id: 1 }, AT))
+  const r = ok(applyOp(s, { kind: 'undo', n: 1 }, AT))
   expect(r.state.today!.items.map(i => i.id)).toEqual([2, 3])
   expect(r.state.today!.suggest).toBeUndefined()
   expect(r.events[0]).toMatchObject({ type: 'adhoc.undo', sub: 1, text: 'a' })
   expect(ok(applyOp(r.state, { kind: 'undo' }, AT)).state.today!.items.map(i => i.id)).toEqual([2])
-  expect(applyOp(r.state, { kind: 'undo', id: 9 }, AT)).toEqual({ error: 'no ad-hoc item 9 today' })
+  expect(applyOp(r.state, { kind: 'undo', n: 9 }, AT)).toEqual({ error: 'no item t9 today' })
 })
 
 test('a goal card adds an open, focused goal only on accept, and stays gone once dismissed', () => {
@@ -187,7 +187,7 @@ test('a goal card adds an open, focused goal only on accept, and stays gone once
 test('a grouping card files ad-hoc items under a finished goal, or is dismissed for good', () => {
   let s = emptyState()
   for (const text of ['rename', 'move', 'sub-tasks fix', 'Slack sync']) s = ok(applyOp(s, { kind: 'did', text, label: 'app' }, AT)).state
-  expect(applyOp(s, { kind: 'group', title: 'X', ids: [1, 9] }, AT)).toEqual({ error: 'no ad-hoc item 9 today' })
+  expect(applyOp(s, { kind: 'group', title: 'X', ids: [1, 9] }, AT)).toEqual({ error: 'no logged item t9 today' })
   expect(applyOp(s, { kind: 'accept' }, AT)).toEqual({ error: 'nothing to accept' })
   s = ok(applyOp(s, { kind: 'group', title: 'Northstar', ids: [1, 2] }, AT)).state
   s = ok(applyOp(s, { kind: 'dismiss' }, AT)).state

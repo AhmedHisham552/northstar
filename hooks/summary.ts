@@ -54,7 +54,7 @@ function replay(events: Event[]) {
   for (const e of events) {
     let g = goals.get(e.goal)
     if (e.type === 'goal.add' || (!g && e.goal > 0 && e.type !== 'goal.remove')) {
-      g = { text: e.type === 'goal.add' ? e.text : `#${e.goal}`, label: e.label, manual: 0, done: false, lastAt: e.at, subs: new Map() }
+      g = { text: e.type === 'goal.add' ? e.text : 'Untitled goal', label: e.label, manual: 0, done: false, lastAt: e.at, subs: new Map() }
       goals.set(e.goal, g)
     }
     if (!g) continue
@@ -125,7 +125,7 @@ export function summarize(events: Event[], from: Date, to: Date, title: string, 
     const g = end.goals.get(id)
     const own = finished.find(e => e.goal === id && e.type === 'goal.done')
     const subs = finished.filter(e => e.goal === id && e.type === 'sub.done')
-    const text = g?.text ?? own?.text ?? `#${id}`
+    const text = g?.text ?? own?.text ?? 'Untitled goal'
     const head = own ? `✓ ${text}` : g ? `${glyph(pct(g))} ${text}  ${amount(g)}` : text
     done.push({ label: g?.label ?? own?.label ?? null, text: head, ...(own?.note ? { note: own.note } : {}) })
     for (const e of subs) done.push({ label: e.label, text: `  ✓ ${e.text}`, ...(e.note ? { note: e.note } : {}) })
@@ -147,8 +147,8 @@ export function summarize(events: Event[], from: Date, to: Date, title: string, 
     if (g.done) continue
     // Blockers show under WAITING; goals with nothing to do next under PARKED, both out of STILL OPEN.
     const open = [...g.subs.entries()].filter(([, s]) => !s.done)
-    if (g.wait) waiting.push({ label: g.label, text: `• #${id} ${g.text}`, note: `on ${g.wait.on}, ${days(g.wait.since)}d` })
-    for (const [n, s] of open) if (s.wait) waiting.push({ label: g.label, text: `• ${id}.${n} ${s.text}`, note: `on ${s.wait.on}, ${days(s.wait.since)}d` })
+    if (g.wait) waiting.push({ label: g.label, text: `• ${g.text}`, note: `on ${g.wait.on}, ${days(g.wait.since)}d` })
+    for (const [, s] of open) if (s.wait) waiting.push({ label: g.label, text: `• ${s.text}`, note: `on ${s.wait.on}, ${days(s.wait.since)}d` })
     const blocked = !!g.wait || (open.length > 0 && open.every(([, s]) => s.wait))
     if (blocked) continue
     const before = start.goals.get(id)
@@ -157,7 +157,7 @@ export function summarize(events: Event[], from: Date, to: Date, title: string, 
     if (grouped.has(id)) continue
     const idle = days(g.lastAt)
     if ((g.subs.size && !open.length) || idle >= park.days) {
-      parked.push({ label: g.label, text: `• #${id} ${g.text}`, note: g.subs.size && !open.length ? `no next step, ${idle}d` : `untouched for ${idle}d` })
+      parked.push({ label: g.label, text: `• ${g.text}`, note: g.subs.size && !open.length ? `no next step, ${idle}d` : `untouched for ${idle}d` })
       continue
     }
     if (touched.has(id) && b > a) {

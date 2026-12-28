@@ -1,6 +1,7 @@
 // What /ns and update_goals do, with no Claude Code engine: register.tsx and the cli both call it.
-import { TITLE_MAX, applyOp, labelKey, otherTabs, parkedGoals, trackedKeys } from './model'
+import { TITLE_MAX, applyOp, labelKey, nameOf, otherTabs, parkedGoals, trackedKeys } from './model'
 import type { Goal, Op, State } from './model'
+import { parse } from './parse'
 import type { Cmd } from './parse'
 import { BUSY, appendEvents, loadState, locked, readEvents, saveState } from './store'
 import type { Io } from './store'
@@ -10,34 +11,35 @@ import { focused, goalsBrief, shortTitle, titlePrompt, workPrompt } from './brie
 import type { View } from '../types'
 
 export const HELP = [
+  'Goals have letters (a) and sub-tasks add a number (a2), as shown in the pane.',
   '/ns add [@label|@here] A; B   add goals (General by default)',
-  '/ns sub <n> A; B              add sub-tasks to goal n',
-  '/ns tick <n>.<m> ["note"]     tick / untick a sub-task',
-  '/ns <n> <0-100> ["note"]      set progress (goals without sub-tasks)',
-  '/ns done <n> ["note"]         mark goal n done',
-  '/ns rm <n>[, <n>.<m> …]       remove goals and/or sub-tasks',
-  '/ns focus <n> | focus off     set or clear this session\'s NOW goal',
-  '/ns start <n|n.m> … | stop    mark work in progress (spins in the pane)',
-  '/ns rename <n|n.m> <name>     rename a goal or sub-task',
-  '/ns move <n>[, <n> …] @label  move goals to a label (@general, @here)',
+  '/ns sub a A; B                add sub-tasks to goal a',
+  '/ns tick a2 ["note"]          tick / untick a sub-task',
+  '/ns a <0-100> ["note"]        set progress (goals without sub-tasks)',
+  '/ns done a ["note"]           mark goal a done',
+  '/ns rm a[, b2 …]              remove goals and/or sub-tasks',
+  '/ns focus a | focus off       set or clear this session\'s NOW goal',
+  '/ns start a2 … | stop         mark work in progress (spins in the pane)',
+  '/ns rename a <name>           rename a goal or sub-task (a2)',
+  '/ns move a[, b …] @label      move goals to a label (@general, @here)',
   '/ns did <what you did>        log ad-hoc work under Done today',
-  '/ns undo [n]                  remove logged item n (default: the newest)',
-  '/ns up | down | top <n|n.m>   reorder (or ⇅ in the pane)',
-  '/ns wait <n|n.m> <on what>    mark it blocked on someone (⏸); unwait <n|n.m>',
+  '/ns undo [t3]                 remove logged item t3 (default: the newest)',
+  '/ns up | down | top a2        reorder goals or sub-tasks (or ⇅ in the pane)',
+  '/ns wait a2 <on what>         mark it blocked on someone (⏸); unwait a2',
   '/ns yes | no                  accept or dismiss the card in the pane',
   '/northstar:pull               bring in tasks assigned to you (Task source option)',
   '/ns @label                    open / close a label in the pane',
   '/ns yesterday | today | week  summary with a ready-to-post update',
   '/ns from YYYY-MM-DD to YYYY-MM-DD',
-  '/northstar:work <n|n.m> … [workflow] align here, then dispatch agents or workflows',
+  '/northstar:work a b2 … [workflow] align here, then dispatch agents or workflows',
   '/ns done-list                 finished goals',
 ].join('\n')
 
 export const TOOL_DESCRIPTION =
   "Read or change the user's goals pane, or get a summary. Takes one /ns command line without the slash word, e.g. " +
-  '"add @here Write docs; Ship v2", "sub 3 Draft; Review", "tick 3.1 \\"note\\"", "3 60", "done 3", "focus 3", "rename 3 New name", "move 3 @work", "top 3.2", "up 4", "down 3.1", "did Rewrote the status sync", "offer Cash forecast spike", "group Northstar fixes: 3, 4, 5", "yesterday", "week", "from 2026-11-01 to 2026-11-15". ' +
+  '"add @here Write docs; Ship v2", "sub a Draft; Review", "tick a1 \\"note\\"", "a 60", "done a", "focus a", "rename a New name", "move a @work", "top a2", "up b", "down a1", "did Rewrote the status sync", "offer Cash forecast spike", "group Northstar fixes: t3, t4, t5", "yesterday", "week", "from 2026-11-01 to 2026-11-15". ' +
   'A goal name over ' + TITLE_MAX + ' characters gets a short title, with the full text kept as its details. ' +
-  'Use it when work you did completes a listed sub-task or moves a goal, or when the user asks about their goals or for a standup/weekly summary. Goal numbers are the #ids shown in the pane.'
+  'Use it when work you did completes a listed sub-task or moves a goal, or when the user asks about their goals or for a standup/weekly summary. Goals have letters (a), sub-tasks the letter plus a number (a2) and work logged today t1, t2, as shown in the pane; use these when you talk to the user.'
 
 type Source = 'none' | 'jira' | 'github' | 'linear' | 'other'
 export type Opts = {
@@ -106,7 +108,7 @@ function pullHow(o: Opts, s: State): string {
   const src = SOURCES[o.taskSource]
   const which = o.taskQuery.trim() || src.which
   const known = [...trackedKeys(s)]
-  const open = s.goals.filter(g => !g.doneAt).map(g => `  #${g.id}${g.key ? ` [${g.key}]` : ''} ${g.text}${g.subs.length ? ` (${g.subs.map(x => x.text).join('; ')})` : ''}`)
+  const open = s.goals.filter(g => !g.doneAt).map(g => `  ${nameOf(s, g.id)}${g.key ? ` [${g.key}]` : ''} ${g.text}${g.subs.length ? ` (${g.subs.map(x => x.text).join('; ')})` : ''}`)
   return [
     `Pull my assigned tasks from ${src.name}.`,
     `1. Fetch ${which}, using ${src.how}. If that connection is unavailable or needs sign-in, tell me so and stop; change nothing.`,
@@ -114,7 +116,7 @@ function pullHow(o: Opts, s: State): string {
     '3. Match each remaining task to one of my open goals when it clearly belongs there (its parent epic or initiative is a good hint), else mark it new:',
     ...(open.length ? open : ['  (no open goals)']),
     `   For each goal above with no key yet, look for the open epic or initiative it clearly belongs to (the closest parent; an epic over its initiative) and link it. Leave every other container out.`,
-    `4. Call update_goals once with: "pull ${src.name}: KEY Short title => <goal number or new>; KEY Short title => new; PARENTKEY Short title => link <goal number>" (titles under 60 characters, no semicolons in them). It shows a card in the pane for me to pick from; tell me in one line how many tasks it found.`,
+    `4. Call update_goals once with: "pull ${src.name}: KEY Short title => <goal letter or new>; KEY Short title => new; PARENTKEY Short title => link <goal letter>" (titles under 60 characters, no semicolons in them). It shows a card in the pane for me to pick from; tell me in one line how many tasks it found.`,
     'Never create, edit or move anything in the tracker.',
   ].join('\n')
 }
@@ -171,22 +173,22 @@ export async function change(ctx: Ctx, input: Op): Promise<Out> {
 function said(target: Op, r: Exclude<ReturnType<typeof applyOp>, { error: string }>): string {
   if (target.kind === 'focus' && target.goal === null) return `Focus cleared for ${labelKey(target.label)}.`
   if (target.kind === 'did') return `logged today: ${target.text}`
-  if (target.kind === 'undo') return target.id === undefined ? 'Removed the newest logged item.' : `Removed logged item ${target.id}.`
+  if (target.kind === 'undo') return target.n === undefined ? 'Removed the newest logged item.' : `Removed logged item t${target.n}.`
   if (target.kind === 'group') return `Suggested in the pane: group as "${target.title}" (/ns yes or /ns no)`
   if (target.kind === 'offer') return `Suggested in the pane: track "${target.title}" as a goal (/ns yes or /ns no)`
-  if (r.events.length === 1 && r.events[0]!.type === 'goal.add') return `goal add: #${r.events[0]!.goal} ${r.events[0]!.text}`
+  if (r.events.length === 1 && r.events[0]!.type === 'goal.add') return `goal add: ${nameOf(r.state, r.events[0]!.goal)} ${r.events[0]!.text}`
   if (target.kind === 'mark') return ''
   if (target.kind === 'pull') {
     const links = r.state.pull!.items.filter(i => i.link).length
     return `Suggested in the pane: ${r.state.pull!.items.length - links} tasks${links ? ` and ${links} parent${links === 1 ? '' : 's'}` : ''} from ${target.source} (/ns yes to add the ticked ones, /ns no to dismiss)`
   }
-  if (target.kind === 'order') return `moved ${target.sub === undefined ? `#${target.goal}` : `${target.goal}.${target.sub}`} ${target.dir}`
+  if (target.kind === 'order') return `moved ${nameOf(r.state, target.goal, target.sub)} ${target.dir}`
   if (target.kind === 'pick') return `Toggled ${target.key} on the pull card.`
   if (target.kind === 'dismiss') return 'Suggestion dismissed.'
-  if (target.kind === 'wait') return `waiting: ${target.sub ? `${target.goal}.${target.sub}` : `#${target.goal}`} on ${target.on}`
-  if (target.kind === 'unwait') return `no longer waiting: ${target.sub ? `${target.goal}.${target.sub}` : `#${target.goal}`}`
-  if (target.kind === 'accept' && r.events.some(e => e.type === 'adhoc.group')) return r.events.filter(e => e.type === 'goal.add').map(e => `grouped: #${e.goal} ${e.text}`).join('\n')
-  return r.events.map(e => `${e.type.replace('.', ' ')}: ${e.sub ? `${e.goal}.${e.sub}` : `#${e.goal}`} ${e.text}`).join('\n')
+  if (target.kind === 'wait') return `waiting: ${nameOf(r.state, target.goal, target.sub)} on ${target.on}`
+  if (target.kind === 'unwait') return `no longer waiting: ${nameOf(r.state, target.goal, target.sub)}`
+  if (target.kind === 'accept' && r.events.some(e => e.type === 'adhoc.group')) return r.events.filter(e => e.type === 'goal.add').map(e => `grouped: ${nameOf(r.state, e.goal)} ${e.text}`).join('\n')
+  return r.events.map(e => `${e.type.replace('.', ' ')}: ${nameOf(r.state, e.goal, e.sub)} ${e.text}`).join('\n')
 }
 
 // Without a model the agent gets the post prompt after POST and writes the post itself.
@@ -201,8 +203,13 @@ async function summary(ctx: Ctx, range: { from: Date; to: Date; title: string },
   return `${log}\n\nPOST\n${post !== null ? post.trim() : '(post could not be generated)'}`
 }
 
+// A command line with its letters looked up in the goals on disk; a file that can't be read is reported by run.
+export const parseIn = async (ctx: Ctx, args: string): Promise<Cmd> => parse(args, await ctx.dir().then(d => loadState(ctx.io, d)).catch(() => undefined))
+
 export async function run(ctx: Ctx, cmd: Cmd): Promise<Out> {
   switch (cmd.kind) {
+    case 'error':
+      return { text: cmd.text }
     case 'help':
       return { text: HELP }
     case 'pullHow': {
@@ -238,14 +245,14 @@ export async function run(ctx: Ctx, cmd: Cmd): Promise<Out> {
       const items: { goal: Goal; subs?: number[] }[] = []
       for (const it of cmd.items) {
         const goal = s.goals.find(g => g.id === it.goal)
-        if (!goal) return { text: `no goal #${it.goal}` }
+        if (!goal) return { text: `no goal ${nameOf(s, it.goal)}` }
         const bad = it.subs?.find(id => !goal.subs.some(x => x.id === id))
-        if (bad !== undefined) return { text: `no sub-task ${goal.id}.${bad}` }
+        if (bad !== undefined) return { text: `no sub-task ${nameOf(s, goal.id, bad)}` }
         items.push(it.subs ? { goal, subs: it.subs } : { goal })
       }
       const r = await change(ctx, { kind: 'focus', goal: cmd.items[0]!.goal, label: '@here' })
       if (!r.state) return r
-      return { ...r, text: workPrompt(items, cmd.mode ?? ctx.opts.dispatch) }
+      return { ...r, text: workPrompt(items, cmd.mode ?? ctx.opts.dispatch, r.state) }
     }
   }
 }

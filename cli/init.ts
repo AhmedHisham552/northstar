@@ -92,7 +92,7 @@ const NS_RULES = `Pass that text exactly as typed: do not reword it, split it or
 Then show the result as it is. If part of it is instructions for you (the text after POST, or the result of "work" or "pull"), follow them instead of showing them.`
 const SKILL = `---
 name: ns
-description: Run a Northstar goals command. Use only when the user types $ns, as in "$ns add Write docs", "$ns tick 3.1" or "$ns yesterday".
+description: Run a Northstar goals command. Use only when the user types $ns, as in "$ns add Write docs", "$ns tick a1" or "$ns yesterday".
 ---
 
 <!-- ${OURS} -->
@@ -100,7 +100,7 @@ Call the update_goals tool of the northstar server once, with everything the use
 ${NS_RULES}
 `
 const COMMAND = `# ${OURS}
-description = "Northstar goals: /ns add Write docs, /ns tick 3.1, /ns yesterday"
+description = "Northstar goals: /ns add Write docs, /ns tick a1, /ns yesterday"
 prompt = '''
 Call the update_goals tool of the northstar server once, with the text between the command tags as its command.
 <command>{{args}}</command>

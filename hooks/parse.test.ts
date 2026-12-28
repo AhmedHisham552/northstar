@@ -43,7 +43,7 @@ test('views and summaries', () => {
   expect(parse('week')).toEqual({ kind: 'summary', period: 'week' })
   expect(parse('from 2026-11-01 to 2026-11-15')).toEqual({ kind: 'range', from: '2026-11-01', to: '2026-11-15' })
   expect(parse('from 2026-11-40 to x')).toEqual({ kind: 'help' })
-  expect(parse('tick x')).toEqual({ kind: 'help' })
+  expect(parse('tick this')).toEqual({ kind: 'help' })
 })
 
 test('final-review: v1 commands do not become goals', () => {
@@ -72,7 +72,7 @@ test('rm takes a list of goals and sub-tasks', () => {
   expect(parse('rm [5,6]')).toEqual({ kind: 'ops', ops: [rm(5), rm(6)] })
   expect(parse('rm 5 3.2')).toEqual({ kind: 'ops', ops: [rm(5), rm(3, 2)] })
   expect(parse('rm 4')).toEqual({ kind: 'op', op: rm(4) })
-  expect(parse('rm 4, x')).toEqual({ kind: 'help' })
+  expect(parse('rm 4, all')).toEqual({ kind: 'help' })
 })
 
 test('start and stop', () => {
@@ -109,6 +109,6 @@ test('did, group, yes and no', () => {
   expect(op('undo')).toEqual({ kind: 'undo' })
   expect(op('offer Cash forecast spike')).toEqual({ kind: 'offer', title: 'Cash forecast spike', label: '@here' })
   expect(parse('offer')).toEqual({ kind: 'help' })
-  expect(op('undo 2')).toEqual({ kind: 'undo', id: 2 })
+  expect(op('undo 2')).toEqual({ kind: 'undo', n: 2 })
   expect(parse('undo x')).toEqual({ kind: 'help' })
 })

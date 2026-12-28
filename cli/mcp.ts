@@ -2,8 +2,7 @@ import { createInterface } from 'node:readline'
 
 import { version } from '../package.json'
 import { goalLines } from '../hooks/brief'
-import { TOOL_DESCRIPTION, run } from '../hooks/ops'
-import { parse } from '../hooks/parse'
+import { TOOL_DESCRIPTION, parseIn, run } from '../hooks/ops'
 import { localIso } from '../hooks/summary'
 import { cliCtx, stateOf } from './io'
 
@@ -33,7 +32,7 @@ export async function handle(m: Msg, cwd = process.cwd()): Promise<object | unde
         const command = String(m.params?.arguments?.command ?? '').trim()
         // A bare $ns or /ns: the goals, where Claude Code opens its pane.
         if (!command) return ok({ content: [{ type: 'text', text: goalLines({ state: await stateOf(ctx), label: ctx.label, today: localIso(new Date()).slice(0, 10), ...(ctx.session ? { session: ctx.session } : {}) }).join('\n') }] })
-        const { text } = await run(ctx, parse(command))
+        const { text } = await run(ctx, await parseIn(ctx, command))
         return ok({ content: [{ type: 'text', text: text || 'ok' }] })
       } catch (e) {
         return ok({ content: [{ type: 'text', text: `northstar: ${(e as Error).message}` }], isError: true })

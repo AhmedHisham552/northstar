@@ -28,7 +28,8 @@ export type Op =
   | { kind: 'tag'; goal: number; label: string | null }
   | { kind: 'rename'; goal: number; sub?: number; text: string; detail?: string }
   | { kind: 'did'; text: string; label: string | null }
-  | { kind: 'undo'; id?: number }
+  // n and ids: the numbers shown under Done today (t3 is 3).
+  | { kind: 'undo'; n?: number }
   | { kind: 'group'; title: string; ids: number[] }
   | { kind: 'offer'; title: string; label: string | null }
   | { kind: 'accept'; card?: Card; session?: string }
@@ -50,6 +51,37 @@ type Result = { state: State; events: Event[] } | { error: string }
 export const TITLE_MAX = 60
 
 export const emptyState = (): State => ({ version: 2, nextId: 1, focus: {}, goals: [] })
+
+// No i, l, o (they look like digits) and no t (used for Done today).
+const ONE = [...'abcdefghjkmnpqrsuvwxyz']
+const TWO = ONE.flatMap(a => ONE.map(b => a + b)).filter(c => !['rm', 'up'].includes(c)) // command words
+
+// What people see and type for a goal ('a') or a step ('a2'); '#53' and '53.2' where the goal has no letter.
+export function nameOf(s: State, goal: number, sub?: number): string {
+  const letter = Object.entries(s.letters ?? {}).find(([, id]) => id === goal)?.[0]
+  return letter ? `${letter}${sub ?? ''}` : sub === undefined ? `#${goal}` : `${goal}.${sub}`
+}
+
+// Gives every open goal a letter and every Done today item a number, where they have none (new ones, or a file an older version wrote).
+// Worked out from the file alone and kept once given, so two panes never disagree.
+export function named(s: State): State {
+  const open = new Set(s.goals.filter(g => !g.doneAt).map(g => g.id))
+  for (const id of open) {
+    if (Object.values(s.letters ?? {}).includes(id)) continue
+    // The next free one after the last handed out, so a freed letter rests before it is used again.
+    const next = (codes: string[]) => {
+      const i = codes.indexOf(s.lastLetter ?? '') + 1
+      return [...codes.slice(i), ...codes.slice(0, i)].find(c => !open.has(s.letters?.[c] ?? 0))
+    }
+    const letter = next(ONE) ?? next(TWO)
+    if (!letter) break // over 500 open goals: the rest keep their #number
+    s.letters = { ...s.letters, [letter]: id }
+    s.lastLetter = letter
+  }
+  let n = Math.max(0, ...(s.today?.items ?? []).map(i => i.n ?? 0))
+  for (const i of s.today?.items ?? []) i.n ??= ++n
+  return s
+}
 
 export const labelKey = (label: string | null) => label ?? 'general'
 export const labelName = (s: State, label: string | null) => (label === null ? 'General' : s.names?.[label] ?? label)
@@ -151,7 +183,11 @@ export function parkedGoals(s: State, nowIds: number[], today: string, parkDays:
 export const trackedKeys = (s: State) => new Set(s.goals.flatMap(g => [g.key, ...g.subs.map(x => x.key)]).filter((k): k is string => !!k).map(k => k.toUpperCase()))
 
 export function applyOp(input: State, op: Op, at: string): Result {
-  const s: State = structuredClone(input)
+  const r = apply(named(structuredClone(input)), op, at)
+  return 'error' in r ? r : { ...r, state: named(r.state) }
+}
+
+function apply(s: State, op: Op, at: string): Result {
   // Labels match case-insensitively; the first casing typed is kept for display.
   if ((op.kind === 'add' || op.kind === 'tag') && op.label) {
     const key = op.label.toLowerCase()
@@ -183,21 +219,23 @@ export function applyOp(input: State, op: Op, at: string): Result {
   // Removes a logged item (the newest when no id); the log keeps an adhoc.undo so summaries drop it too.
   if (op.kind === 'undo') {
     const t = todayOf(s, at)
-    const item = op.id === undefined ? t.items.findLast(i => i.id !== undefined) : t.items.find(i => i.id === op.id)
-    if (!item) return { error: op.id === undefined ? 'nothing logged today' : `no ad-hoc item ${op.id} today` }
+    const item = op.n === undefined ? t.items.findLast(i => i.id !== undefined) : t.items.find(i => i.n === op.n)
+    if (!item) return { error: op.n === undefined ? 'nothing logged today' : `no item t${op.n} today` }
+    if (item.id === undefined) return { error: `t${op.n} is a finished goal or step, not logged work` }
     t.items = t.items.filter(i => i !== item)
-    if (t.suggest?.ids.includes(item.id!)) delete t.suggest
-    events.push({ at, type: 'adhoc.undo', goal: 0, sub: item.id!, label: item.label, text: item.text })
+    if (t.suggest?.ids.includes(item.id)) delete t.suggest
+    events.push({ at, type: 'adhoc.undo', goal: 0, sub: item.id, label: item.label, text: item.text })
     return { state: s, events }
   }
 
   if (op.kind === 'group') {
     const t = todayOf(s, at)
-    const bad = op.ids.find(id => !t.items.some(i => i.id === id))
-    if (bad !== undefined) return { error: `no ad-hoc item ${bad} today` }
+    const bad = op.ids.find(n => !t.items.some(i => i.n === n && i.id !== undefined))
+    if (bad !== undefined) return { error: `no logged item t${bad} today` }
     if (op.ids.length < 2) return { error: 'group needs at least 2 items' }
-    if (t.dismissed?.includes(groupKey(op.ids))) return { error: 'that grouping was dismissed earlier' }
-    t.suggest = { title: op.title, ids: op.ids }
+    const ids = op.ids.map(n => t.items.find(i => i.n === n)!.id!)
+    if (t.dismissed?.includes(groupKey(ids))) return { error: 'that grouping was dismissed earlier' }
+    t.suggest = { title: op.title, ids }
     return { state: s, events }
   }
 
@@ -330,7 +368,7 @@ export function applyOp(input: State, op: Op, at: string): Result {
   }
 
   const g = s.goals.find(x => x.id === op.goal)
-  if (!g) return { error: `no goal #${op.goal}` }
+  if (!g) return { error: `no goal ${nameOf(s, op.goal!)}` }
 
   // A sub-task's number is its place under the goal; the log keeps old:new so history replays.
   const renumber = (g: Goal) => {
@@ -371,7 +409,7 @@ export function applyOp(input: State, op: Op, at: string): Result {
       break
     case 'tick': {
       const sub = g.subs.find(x => x.id === op.sub)
-      if (!sub) return { error: `no sub-task ${g.id}.${op.sub}` }
+      if (!sub) return { error: `no sub-task ${nameOf(s, g.id, op.sub)}` }
       // The pane sends the state it showed, so a stale pane can't undo another session's tick.
       if (op.done !== undefined && op.done === sub.done) return { state: s, events }
       sub.done = !sub.done
@@ -385,7 +423,7 @@ export function applyOp(input: State, op: Op, at: string): Result {
       break
     }
     case 'progress': {
-      if (g.subs.length) return { error: `goal ${g.id} has sub-tasks; tick them instead` }
+      if (g.subs.length) return { error: `goal ${nameOf(s, g.id)} has sub-tasks; tick them instead` }
       const from = progressOf(g)
       g.progress = clamp(op.value)
       if (g.progress < 100 && g.doneAt) reopen()
@@ -405,7 +443,7 @@ export function applyOp(input: State, op: Op, at: string): Result {
         log(g, 'goal.remove')
       } else {
         const sub = g.subs.find(x => x.id === op.sub)
-        if (!sub) return { error: `no sub-task ${g.id}.${op.sub}` }
+        if (!sub) return { error: `no sub-task ${nameOf(s, g.id, op.sub)}` }
         g.subs = g.subs.filter(x => x !== sub)
         unmark(s, `${g.id}.${sub.id}`)
         log(g, 'sub.remove', { sub: sub.id, text: sub.text })
@@ -423,7 +461,7 @@ export function applyOp(input: State, op: Op, at: string): Result {
     }
     case 'start':
     case 'stop': {
-      if (op.sub !== undefined && !g.subs.some(x => x.id === op.sub)) return { error: `no sub-task ${g.id}.${op.sub}` }
+      if (op.sub !== undefined && !g.subs.some(x => x.id === op.sub)) return { error: `no sub-task ${nameOf(s, g.id, op.sub)}` }
       const key = op.sub === undefined ? String(g.id) : `${g.id}.${op.sub}`
       if (op.kind === 'stop') unmark(s, key)
       else if (!s.active?.[key]) s.active = { ...s.active, [key]: at }
@@ -437,7 +475,7 @@ export function applyOp(input: State, op: Op, at: string): Result {
         break
       }
       const sub = g.subs.find(x => x.id === op.sub)
-      if (!sub) return { error: `no sub-task ${g.id}.${op.sub}` }
+      if (!sub) return { error: `no sub-task ${nameOf(s, g.id, op.sub)}` }
       sub.text = op.text
       log(g, 'sub.rename', { sub: sub.id, text: sub.text })
       break
@@ -445,10 +483,10 @@ export function applyOp(input: State, op: Op, at: string): Result {
     case 'wait':
     case 'unwait': {
       const sub = op.sub === undefined ? undefined : g.subs.find(x => x.id === op.sub)
-      if (op.sub !== undefined && !sub) return { error: `no sub-task ${g.id}.${op.sub}` }
+      if (op.sub !== undefined && !sub) return { error: `no sub-task ${nameOf(s, g.id, op.sub)}` }
       const item: { wait?: { on: string; since: string } } = sub ?? g
       if (op.kind === 'wait') item.wait = { on: op.on, since: at }
-      else if (!item.wait) return { error: `${sub ? `${g.id}.${sub.id}` : `#${g.id}`} is not waiting` }
+      else if (!item.wait) return { error: `${nameOf(s, g.id, sub?.id)} is not waiting` }
       else delete item.wait
       log(g, `${sub ? 'sub' : 'goal'}.${op.kind}`, { ...(sub ? { sub: sub.id, text: sub.text } : {}), ...(op.kind === 'wait' ? { note: op.on } : {}) })
       break
@@ -457,11 +495,11 @@ export function applyOp(input: State, op: Op, at: string): Result {
       // Sub-tasks move within their goal; goals within the open goals of their label (or the pane's list).
       const list: { id: number }[] = op.sub === undefined ? s.goals : g.subs
       const me = op.sub === undefined ? g : g.subs.find(x => x.id === op.sub)
-      if (!me) return { error: `no sub-task ${g.id}.${op.sub}` }
+      if (!me) return { error: `no sub-task ${nameOf(s, g.id, op.sub)}` }
       const near = op.sub !== undefined ? g.subs.filter(x => !op.among || op.among.includes(x.id)) : op.among ? op.among.flatMap(id => s.goals.filter(x => x.id === id)) : s.goals.filter(x => x.label === g.label && !x.doneAt)
       const at_ = near.indexOf(me as never)
       const to = op.dir === 'top' ? near[0] : near[at_ + (op.dir === 'up' ? -1 : 1)]
-      const name = op.sub === undefined ? `#${g.id}` : `${g.id}.${op.sub}`
+      const name = nameOf(s, g.id, op.sub)
       if (at_ < 0 || !to || to === me) return { error: `${name} can't move ${op.dir === 'top' ? 'higher' : op.dir}` }
       list.splice(list.indexOf(me), 1)
       list.splice(list.indexOf(to) + (op.dir === 'down' ? 1 : 0), 0, me)

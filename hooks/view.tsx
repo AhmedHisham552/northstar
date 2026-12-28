@@ -1,5 +1,5 @@
 import { focused } from './brief'
-import { labelName, progressOf, shownToday } from './model'
+import { labelName, nameOf, progressOf, shownToday } from './model'
 import type { Parked } from './model'
 import type { Opts } from './ops'
 import type { Goal, PullItem, State, View } from '../types'
@@ -55,7 +55,7 @@ export function follow(old: View | null, v: View, openGoals: Opts['openGoals'] =
   return a === b ? v : { ...v, flipped: (v.flipped ?? []).filter(k => k !== goalKey(a!) && k !== goalKey(b!)) }
 }
 
-// One row in parts: mark, number dim, tracker key, text, note on the right, flush. Dim, not the theme's subtle, which can be as bright as text. right '' only fills the row, for arrows after it.
+// One row in parts: mark, letter dim, tracker key, text, note on the right, flush. Dim, not the theme's subtle, which can be as bright as text. right '' only fills the row, for arrows after it.
 type Parts = { mark: string; num?: string; text: string; right?: string; indent?: string; key?: string; markColor?: string; textColor?: string; rightColor?: string; bold?: boolean; dim?: boolean }
 const KEY_ROOM = 8
 const WAIT = 'warning'
@@ -97,14 +97,15 @@ function arrowRow(ui: Els, row: unknown[], key: string, up: (() => void) | null,
 }
 
 // A goal's steps, each one a click to tick or untick. A waiting one is dim; only Parked says what it waits for.
-function stepRows(ui: Els, g: Goal, steps: Goal['subs'], width: number, act: Act, indent: string, parked?: boolean) {
+function stepRows(ui: Els, v: Shown, g: Goal, steps: Goal['subs'], width: number, act: Act, indent: string, parked?: boolean) {
+  const wide = Math.max(...g.subs.map(s => nameOf(v.state, g.id, s.id).length))
   return steps.flatMap((s, i) => {
     const spin = s.done ? null : act.spin(`${g.id}.${s.id}`)
     const wait = s.done ? undefined : s.wait
     const ordering = act.ordering && !s.done
-    // Terminals may draw ⏸ two cells wide: it starts a cell early, so the number stays clear of it and in line.
+    // Terminals may draw ⏸ two cells wide: it starts a cell early, so the letter stays clear of it and in line.
     const paused = !!wait && !spin
-    const cells = parts(ui, { indent: paused ? indent.slice(1) : indent, mark: s.done ? '✓' : spin ?? (paused ? '⏸ ' : '○'), num: `${g.id}.${s.id}`, text: s.text, dim: s.done || !!wait, ...(s.key ? { key: s.key } : {}), markColor: s.done ? 'success' : paused ? WAIT : ACCENT, ...(ordering ? { right: '' } : wait && !parked ? { right: 'waiting', rightColor: WAIT } : {}) }, ordering ? width - ARROWS : width)
+    const cells = parts(ui, { indent: paused ? indent.slice(1) : indent, mark: s.done ? '✓' : spin ?? (paused ? '⏸ ' : '○'), num: nameOf(v.state, g.id, s.id).padEnd(wide), text: s.text, dim: s.done || !!wait, ...(s.key ? { key: s.key } : {}), markColor: s.done ? 'success' : paused ? WAIT : ACCENT, ...(ordering ? { right: '' } : wait && !parked ? { right: 'waiting', rightColor: WAIT } : {}) }, ordering ? width - ARROWS : width)
     const among = steps.map(x => x.id)
     const row = ordering ? (
       arrowRow(ui, cells, `${g.id}.${s.id}`, i > 0 ? () => act.order(g.id, s.id, 'up', among) : null, i < steps.length - 1 ? () => act.order(g.id, s.id, 'down', among) : null)
@@ -142,10 +143,11 @@ function goalTree(ui: Els, v: Shown, g: Goal, width: number, act: Act, among: nu
   const spin = act.spin(`${g.id}`) ?? (open ? null : left.map(s => act.spin(`${g.id}.${s.id}`)).find(Boolean))
   const arrows = act.ordering && among.length > 0
   const right = parked ? `${parked.days}d` : leftOf(g)
+  const wide = Math.max(...v.state.goals.filter(x => !x.doneAt).map(x => nameOf(v.state, x.id).length))
   // An open goal that is not this session's offers to become it, before the count.
   const pick = open && !now && act.focus && !act.ordering ? (width < 44 ? '▶' : '▶ work on this') : ''
   const tail = pick && right ? `  ${right}` : ''
-  const row = parts(ui, { indent: parked ? '  ' : '', mark: spin || (now ? '▶' : open ? '▾' : '▸'), num: `#${g.id}`, text: g.text, right: arrows || pick ? '' : right, ...(parked ? { dim: true } : { bold: true }), ...(now ? { textColor: ACCENT } : {}), ...(now || spin ? { markColor: ACCENT } : {}), ...(g.key ? { key: g.key } : {}) }, arrows ? width - ARROWS : pick ? width - pick.length - tail.length - 1 : width)
+  const row = parts(ui, { indent: parked ? '  ' : '', mark: spin || (now ? '▶' : open ? '▾' : '▸'), num: nameOf(v.state, g.id).padEnd(wide), text: g.text, right: arrows || pick ? '' : right, ...(parked ? { dim: true } : { bold: true }), ...(now ? { textColor: ACCENT } : {}), ...(now || spin ? { markColor: ACCENT } : {}), ...(g.key ? { key: g.key } : {}) }, arrows ? width - ARROWS : pick ? width - pick.length - tail.length - 1 : width)
   const i = among.indexOf(g.id)
   const indent = parked ? '    ' : '  '
   const next = parked ? '' : nextLine(g)
@@ -165,17 +167,17 @@ function goalTree(ui: Els, v: Shown, g: Goal, width: number, act: Act, among: nu
       {/* A goal that waits as a whole says so open or closed. */}
       {next && (!open || g.wait) && note(ui, `  ${next}`, width)}
       {open && parked && g.wait && note(ui, `${indent}waiting on ${g.wait.on}`, width)}
-      {open && stepRows(ui, g, left, width, act, indent, !!parked)}
+      {open && stepRows(ui, v, g, left, width, act, indent, !!parked)}
       {open && done.length > 0 && (
         <Button key={`d${g.id}`} plain onPress={() => act.toggle(doneKey(g.id))}>
           {parts(ui, { indent, mark: '✓', markColor: 'success', text: `${done.length} done`, dim: true }, width)}
         </Button>
       )}
-      {open && isFlipped(v, doneKey(g.id)) && stepRows(ui, g, done, width, act, `${indent}  `)}
+      {open && isFlipped(v, doneKey(g.id)) && stepRows(ui, v, g, done, width, act, `${indent}  `)}
       {open && parked?.why === 'no next step' && (
         <Box>
           <Text dimColor>{`${indent}${width < 27 ? '' : 'no next step · '}`}</Text>
-          <Button key={`pn${g.id}`} plain onPress={() => act.fill(`/ns sub ${g.id} `)}><Text color={ACCENT}>add one</Text></Button>
+          <Button key={`pn${g.id}`} plain onPress={() => act.fill(`/ns sub ${nameOf(v.state, g.id)} `)}><Text color={ACCENT}>add one</Text></Button>
         </Box>
       )}
     </Box>
@@ -211,7 +213,7 @@ function pullCard(ui: Els, v: Shown, width: number, act: Act) {
   const tasks = p.items.filter(i => !i.link)
   const links = p.items.filter(i => i.link)
   const keyW = Math.max(...p.items.map(i => i.key.length))
-  const where = (i: PullItem) => (i.goal === null ? 'new' : i.link ? `key of #${i.goal}` : `#${i.goal}`)
+  const where = (i: PullItem) => (i.goal === null ? 'new' : i.link ? `key of ${nameOf(v.state, i.goal)}` : nameOf(v.state, i.goal))
   const rightW = Math.max(...p.items.map(i => where(i).length))
   const row = (i: PullItem) => (
     <Button key={`p${i.key}`} plain onPress={() => act.pick(i.key)}>
@@ -282,6 +284,7 @@ function todayTree(ui: Els, v: Shown, width: number, act: Act) {
   const items = [...t.items].reverse()
   const shown = all ? items : items.slice(0, TODAY_ROWS)
   const inner = Math.max(1, width - 4)
+  const wide = Math.max(...shown.map(i => `t${i.n}`.length))
   const picked = t.suggest ? t.suggest.ids.map(id => t.items.find(i => i.id === id)).filter(Boolean) : []
   return (
     <Box flexDirection="column" marginBottom={v.parked?.length && (open || t.suggest) ? 1 : 0}>
@@ -298,7 +301,7 @@ function todayTree(ui: Els, v: Shown, width: number, act: Act) {
         shown.map(i => (
           <Text>
             {/* A finished goal stands out from finished steps. */}
-            {parts(ui, { indent: '  ', mark: i.ref ? '✓' : '·', num: `${i.ref ?? i.id}`, text: i.text, ...(i.ref ? { markColor: 'success' } : {}), ...(i.ref?.startsWith('#') ? { bold: true } : { dim: true }) }, width)}
+            {parts(ui, { indent: '  ', mark: i.ref ? '✓' : '·', num: `t${i.n}`.padEnd(wide), text: i.text, ...(i.ref ? { markColor: 'success' } : {}), ...(i.ref?.startsWith('#') ? { bold: true } : { dim: true }) }, width)}
           </Text>
         ))}
       {open && act.focus && items.length > TODAY_ROWS && (

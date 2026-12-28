@@ -1,6 +1,6 @@
 import type { Hook } from 'claude-code'
 
-import { emptyState } from './model'
+import { emptyState, named } from './model'
 import type { Event, Goal, State } from './model'
 
 export type Engine = Parameters<Hook<'session.start'>>[0]
@@ -71,7 +71,7 @@ export async function dataDir(io: Io, configured: string | undefined): Promise<s
 
 export async function loadState(io: Io, dir: string): Promise<State> {
   const path = `${dir}/goals.json`
-  return (await io.exists(path)) ? (JSON.parse(await io.read(path)) as State) : emptyState()
+  return (await io.exists(path)) ? named(JSON.parse(await io.read(path)) as State) : emptyState()
 }
 
 export async function saveState(io: Io, dir: string, s: State): Promise<void> {
